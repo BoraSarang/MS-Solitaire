@@ -1,0 +1,430 @@
+// Challenges.swift — 날짜 고정 판, 목표, 일일 결과, 오늘의 이벤트 모델.
+
+import Foundation
+import MSolitaireKit
+
+// MARK: - 날짜
+
+enum DailyClock {
+    /// 로컬 달력 기준 `yyyy-MM-dd`.
+    static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d",
+                      parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
+    }
+
+    static func todayKey(calendar: Calendar = .current) -> String {
+        dayKey(for: Date(), calendar: calendar)
+    }
+
+    static func date(from day: String, calendar: Calendar = .current) -> Date? {
+        let numbers = day.split(separator: "-").compactMap { Int($0) }
+        guard numbers.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: numbers[0],
+                                                  month: numbers[1],
+                                                  day: numbers[2]))
+    }
+
+    static func offset(_ day: String, by days: Int, calendar: Calendar = .current) -> String {
+        guard let date = date(from: day, calendar: calendar),
+              let moved = calendar.date(byAdding: .day, value: days, to: date) else {
+            return day
+        }
+        return dayKey(for: moved, calendar: calendar)
+    }
+
+    /// 1970-01-01 이후 지난 날짜 수. 게임·이벤트 종류를 돌리는 데 쓴다.
+    static func dayOrdinal(_ day: String, calendar: Calendar = .current) -> Int {
+        guard let date = date(from: day, calendar: calendar) else { return 0 }
+        return calendar.dateComponents([.day],
+                                       from: Date(timeIntervalSince1970: 0),
+                                       to: date).day ?? 0
+    }
+
+    static func recentDays(endingOn day: String, count: Int,
+                           calendar: Calendar = .current) -> [String] {
+        (0..<count).reversed().map { offset(day, by: -$0, calendar: calendar) }
+    }
+
+    static func dayOfMonth(_ day: String) -> Int {
+        Int(day.split(separator: "-").last ?? "0") ?? 0
+    }
+
+    /// 날짜+게임으로 만드는 안정적인 시드(FNV-1a 64).
+    static func seed(_ text: String) -> UInt64 {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x0000_0100_0000_01b3
+        }
+        return hash == 0 ? 1 : hash
+    }
+
+    static func display(day: String, code: String = L10n.shared.code) -> String {
+        guard let date = date(from: day) else { return day }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: code == "ko" ? "ko_KR" : "en_US")
+        formatter.dateFormat = code == "ko" ? "M월 d일 (E)" : "MMM d (EEE)"
+        return formatter.string(from: date)
+    }
+}
+
+// MARK: - 목표
+
+enum DailyGoal: Equatable, Sendable {
+    case win
+    case score(Int)
+    case time(Int)
+    case moves(Int)
+    case noUndo
+    case noHint
+
+    func isMet(game: BaseGame, elapsed: Int, usedUndo: Bool, usedHint: Bool) -> Bool {
+        switch self {
+        case .win:
+            return game.status == .won
+        case .score(let target):
+            return game.score >= target
+        case .time(let limit):
+            return elapsed <= limit
+        case .moves(let limit):
+            return game.moves <= limit
+        case .noUndo:
+            return !usedUndo
+        case .noHint:
+            return !usedHint
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .win:
+            return L("daily.goal.win")
+        case .score(let value):
+            return LF("daily.goal.score", value)
+        case .time(let seconds):
+            return LF("daily.goal.time", seconds / 60, seconds % 60)
+        case .moves(let value):
+            return LF("daily.goal.moves", value)
+        case .noUndo:
+            return L("daily.goal.noUndo")
+        case .noHint:
+            return L("daily.goal.noHint")
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .win:
+            return L("daily.goal.win.short")
+        case .score(let value):
+            return LF("daily.goal.score.short", value)
+        case .time(let seconds):
+            return String(format: "%d:%02d", seconds / 60, seconds % 60)
+        case .moves(let value):
+            return LF("daily.goal.moves.short", value)
+        case .noUndo:
+            return L("daily.goal.noUndo.short")
+        case .noHint:
+            return L("daily.goal.noHint.short")
+        }
+    }
+}
+
+// MARK: - 일일 챌린지
+
+struct DailyChallenge: Equatable, Sendable {
+    let day: String
+    let kind: GameKind
+    let seed: UInt64
+    let options: GameOptions
+    let goals: [DailyGoal]
+
+    static func make(day: String, kind: GameKind) -> DailyChallenge {
+        let seed = DailyClock.seed("daily|\(day)|\(kind.rawValue)")
+        return DailyChallenge(day: day,
+                              kind: kind,
+                              seed: seed,
+                              options: kind.defaultOptions,
+                              goals: makeGoals(kind: kind, seed: seed, event: false))
+    }
+
+    func evaluate(game: BaseGame, elapsed: Int,
+                  usedUndo: Bool, usedHint: Bool) -> DailyResult {
+        let met = goals.map { $0.isMet(game: game, elapsed: elapsed,
+                                       usedUndo: usedUndo, usedHint: usedHint) }
+        let outcome: DailyOutcome = game.status == .won ? .won : .lost
+        return DailyResult(outcome: outcome, score: game.score, time: elapsed,
+                           moves: game.moves, met: met)
+    }
+
+    static func makeGoals(kind: GameKind, seed: UInt64, event: Bool) -> [DailyGoal] {
+        let variation = Int(seed % 4)
+        let step: Int
+        let baseScore: Int
+        let baseTime: Int
+        let baseMoves: Int
+        switch kind {
+        case .klondike:
+            baseScore = 500; step = 100; baseTime = 300; baseMoves = 80
+        case .freeCell:
+            baseScore = 300; step = 50; baseTime = 300; baseMoves = 70
+        case .spider:
+            baseScore = 550; step = 100; baseTime = 480; baseMoves = 140
+        case .pyramid:
+            baseScore = 250; step = 100; baseTime = 240; baseMoves = 40
+        case .triPeaks:
+            baseScore = 200; step = 60; baseTime = 240; baseMoves = 60
+        }
+
+        var score = baseScore + variation * step
+        var time = baseTime + variation * 60
+        var moves = baseMoves + variation * 10
+        if event {
+            score += step
+            time = max(120, time - 60)
+            moves = max(25, moves - 10)
+        }
+
+        let third: DailyGoal
+        if event {
+            switch (seed >> 24) % 3 {
+            case 0: third = .time(time)
+            case 1: third = .moves(moves)
+            default: third = .noHint
+            }
+        } else {
+            switch (seed >> 16) % 4 {
+            case 0: third = .noUndo
+            case 1: third = .noHint
+            case 2: third = .time(time)
+            default: third = .moves(moves)
+            }
+        }
+        return [.win, .score(score), third]
+    }
+}
+
+// MARK: - 오늘의 이벤트
+
+struct DailyEvent: Equatable, Sendable {
+    let day: String
+    let kind: GameKind
+    let seed: UInt64
+    let options: GameOptions
+    let goals: [DailyGoal]
+    let titleIndex: Int
+    let ruleKey: String
+
+    var titleKey: String { "event.title.\(titleIndex)" }
+
+    static func make(day: String) -> DailyEvent {
+        let ordinal = DailyClock.dayOrdinal(day)
+        let index = ((ordinal % 5) + 5) % 5
+        let kind = GameKind.allCases[index]
+        let seed = DailyClock.seed("event|\(day)|\(kind.rawValue)")
+
+        var options = kind.defaultOptions
+        var ruleKey = "event.rule.standard"
+        switch kind {
+        case .klondike:
+            options = GameOptions(klondikeDraw: ordinal % 2 == 0 ? 3 : 1,
+                                  spiderSuits: 1)
+            ruleKey = options.klondikeDraw == 3 ? "event.rule.klondike3"
+                                               : "event.rule.klondike1"
+        case .spider:
+            let suits = [2, 4, 1][((ordinal % 3) + 3) % 3]
+            options = GameOptions(klondikeDraw: 1, spiderSuits: suits)
+            ruleKey = suits == 2 ? "event.rule.spider2"
+                                : (suits == 4 ? "event.rule.spider4" : "event.rule.standard")
+        default:
+            break
+        }
+
+        return DailyEvent(day: day,
+                          kind: kind,
+                          seed: seed,
+                          options: options,
+                          goals: DailyChallenge.makeGoals(kind: kind,
+                                                          seed: seed ^ 0x9E37_79B9_7F4A_7C15,
+                                                          event: true),
+                          titleIndex: index,
+                          ruleKey: ruleKey)
+    }
+
+    func evaluate(game: BaseGame, elapsed: Int,
+                  usedUndo: Bool, usedHint: Bool) -> DailyResult {
+        let met = goals.map { $0.isMet(game: game, elapsed: elapsed,
+                                       usedUndo: usedUndo, usedHint: usedHint) }
+        let outcome: DailyOutcome = game.status == .won ? .won : .lost
+        return DailyResult(outcome: outcome, score: game.score, time: elapsed,
+                           moves: game.moves, met: met)
+    }
+}
+
+// MARK: - 결과·저장
+
+enum DailyOutcome: String, Codable, Sendable {
+    case won
+    case lost
+    case abandoned
+}
+
+struct DailyResult: Codable, Equatable, Sendable {
+    var outcome: DailyOutcome
+    var score: Int
+    var time: Int
+    var moves: Int
+    /// 목표 3개의 달성 여부.
+    var met: [Bool]
+
+    var stars: Int { met.filter { $0 }.count }
+
+    static func abandoned(score: Int, time: Int, moves: Int) -> DailyResult {
+        DailyResult(outcome: .abandoned, score: score, time: time,
+                    moves: moves, met: [false, false, false])
+    }
+}
+
+struct DailyState: Codable, Equatable, Sendable {
+    /// 키: `yyyy-MM-dd|kind`.
+    var daily: [String: DailyResult] = [:]
+    /// 키: `yyyy-MM-dd` (오늘의 이벤트).
+    var events: [String: DailyResult] = [:]
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case daily, events
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        daily = try container.decodeIfPresent([String: DailyResult].self, forKey: .daily) ?? [:]
+        events = try container.decodeIfPresent([String: DailyResult].self, forKey: .events) ?? [:]
+    }
+
+    static func key(day: String, kind: GameKind) -> String {
+        "\(day)|\(kind.rawValue)"
+    }
+
+    func dailyResult(day: String, kind: GameKind) -> DailyResult? {
+        daily[Self.key(day: day, kind: kind)]
+    }
+
+    mutating func recordDaily(day: String, kind: GameKind, result: DailyResult) {
+        daily[Self.key(day: day, kind: kind)] = result
+    }
+
+    func eventResult(day: String) -> DailyResult? {
+        events[day]
+    }
+
+    mutating func recordEvent(day: String, result: DailyResult) {
+        events[day] = result
+    }
+
+    func dailyStars(on day: String) -> Int {
+        GameKind.allCases.reduce(0) { total, kind in
+            total + (dailyResult(day: day, kind: kind)?.stars ?? 0)
+        }
+    }
+
+    var totalStars: Int {
+        daily.values.reduce(0) { $0 + $1.stars }
+            + events.values.reduce(0) { $0 + $1.stars }
+    }
+
+    var dailyResultsCount: Int { daily.count }
+    var dailyWinsCount: Int { daily.values.filter { $0.outcome == .won }.count }
+    var eventResultsCount: Int { events.count }
+    var eventBadgeCount: Int { events.values.filter { $0.stars >= 2 }.count }
+
+    func currentStreak(kind: GameKind, endingOn day: String,
+                       calendar: Calendar = .current) -> Int {
+        var count = 0
+        var cursor = day
+        // 비정상적으로 긴 파일도 무한 루프에 빠지지 않게 상한을 둔다.
+        while dailyResult(day: cursor, kind: kind) != nil && count < 3_660 {
+            count += 1
+            cursor = DailyClock.offset(cursor, by: -1, calendar: calendar)
+        }
+        return count
+    }
+
+    func bestStreak(kind: GameKind, calendar: Calendar = .current) -> Int {
+        let days = daily.keys.compactMap { key -> String? in
+            let parts = key.split(separator: "|")
+            guard parts.count == 2, parts[1] == kind.rawValue else { return nil }
+            return String(parts[0])
+        }.sorted()
+
+        var best = 0
+        var run = 0
+        var previous: String?
+        for day in days {
+            if let previous, DailyClock.offset(previous, by: 1, calendar: calendar) == day {
+                run += 1
+            } else {
+                run = 1
+            }
+            best = max(best, run)
+            previous = day
+        }
+        return best
+    }
+
+    func bestStreakAny(calendar: Calendar = .current) -> Int {
+        GameKind.allCases.map { bestStreak(kind: $0, calendar: calendar) }.max() ?? 0
+    }
+
+    /// 오늘 아직 안 했어도 어제까지 이어진 연속일수는 살아 있는 것으로 본다.
+    func displayStreak(kind: GameKind, today: String,
+                       calendar: Calendar = .current) -> Int {
+        let current = currentStreak(kind: kind, endingOn: today, calendar: calendar)
+        if current > 0 { return current }
+        let yesterday = DailyClock.offset(today, by: -1, calendar: calendar)
+        return currentStreak(kind: kind, endingOn: yesterday, calendar: calendar)
+    }
+
+    func recent(kind: GameKind, days: Int, endingOn day: String,
+                calendar: Calendar = .current) -> [(day: String, result: DailyResult?)] {
+        DailyClock.recentDays(endingOn: day, count: days, calendar: calendar).map {
+            ($0, dailyResult(day: $0, kind: kind))
+        }
+    }
+}
+
+// MARK: - 진행 중인 도전
+
+enum ChallengeMode: String, Codable, Sendable {
+    case daily
+    case event
+    case collection
+}
+
+struct ActiveChallenge: Codable, Equatable, Sendable {
+    var mode: ChallengeMode
+    /// 일일·이벤트는 `yyyy-MM-dd`, 컬렉션은 도전 id(`game.klondike#3`).
+    var id: String
+    var gameKind: GameKind
+    var ranked: Bool
+}
+
+struct ChallengeSummary: Equatable, Sendable {
+    let mode: ChallengeMode
+    let kind: GameKind
+    let title: String
+    let labelKey: String
+    let goals: [DailyGoal]
+    let result: DailyResult
+    let ranked: Bool
+}
+
+struct ActiveChallengeInfo: Equatable, Sendable {
+    let mode: ChallengeMode
+    let title: String
+    let labelKey: String
+    let goals: [DailyGoal]
+    let ranked: Bool
+}

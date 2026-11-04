@@ -1,2 +1,78 @@
 # MS-Solitaire
-Native macOS solitaire: five classic games, daily challenges, Star Club, and 80 collection challenges. SwiftUI + SwiftPM.
+
+[한국어](README.ko.md)
+
+A native macOS solitaire app with the five Microsoft Solitaire Collection games and the same core rules.
+Built with Swift 6, SwiftUI `Canvas`, and SwiftPM. No third-party runtime.
+All deals, challenges, and collections are generated locally — no Microsoft assets, accounts, or online services.
+
+## Games
+
+| Game | Rules |
+|---|---|
+| Klondike | Draw one or three, unlimited redeals, standard scoring |
+| FreeCell | Four free cells, supermove, eight columns |
+| Spider | One, two, or four suits, five stock deals, K→A runs |
+| Pyramid | Pairs sum to 13, kings alone, three stock passes |
+| TriPeaks | Three peaks, one stock pass, king–ace wrap, streak scoring |
+
+## Daily Challenges & Star Club
+
+Each day every game gets a fixed deal with three goals and three stars. One ranked attempt
+per game is recorded; replays are practice. A separate **Today's Event** rotates the game,
+rules, and title each day. Stars feed the **Star Club**, which unlocks three more tables,
+three more card backs, and 18 badges across 20 levels.
+
+## Collections
+
+**Collections** are fixed challenge sets inside the Star Club: five game collections (eight
+deals each) and eight mixed collections (five deals each), for **80 challenges** in total.
+Every challenge has three goals — beat the deal for its **crown**, and each goal you meet
+adds a **star**. Challenges are replayable and keep your best result. Mixed collections
+unlock as your Star Club level rises.
+
+## Quality of Life
+
+Restart the same deal without reshuffling (⌘R), return straight to the collection or daily list you
+came from, auto-move safe cards to the foundations, and auto-clear a deal when foundation moves alone
+can win it. Both auto options are on by default and can be turned off in **Settings > Play**.
+
+## Build
+
+```sh
+./build.sh test        # rules tests (headless)
+./build.sh selftest    # UI/state self-test (headless)
+./build.sh bench       # layout/render/encode timings (headless)
+./build.sh build       # debug build
+./build.sh package     # release bundle → ~/Applications/MS-Solitaire.app
+./build.sh run         # launch the installed app
+```
+
+Requires macOS 14+ and Xcode command line tools.
+
+## Status
+
+v0.4.1 — all five games playable, plus daily challenges, a rotating daily event, the Star Club
+(20 levels, 6 tables, 6 card backs, 18 badges), collections (5 game + 8 mixed, 80 challenges),
+restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations,
+and synthesized sound effects.
+Rules tests 27/27, headless UI/state self-test 305/305, 31 reference screenshots.
+The packaged app is installed at `~/Applications/MS-Solitaire.app` (v0.4.1, build 5).
+
+## Install
+
+```sh
+./build.sh package
+open ~/Applications/MS-Solitaire.app
+```
+
+## Data
+
+- Settings, stats, daily/event results, collection results, badges, and the current game: `~/Library/Application Support/MS-Solitaire/`
+- Log: `~/Library/Logs/MS-Solitaire.log`
+
+## Docs
+
+- [Design](docs/DESIGN.md)
+- [Plan](docs/plans/PLAN_v0.4_macos.md)
+- [TODO](docs/TODO.md)

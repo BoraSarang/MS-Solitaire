@@ -1,0 +1,1287 @@
+// GameController.swift — 판 상태·입력·저장·통계·설정을 한곳에서 관리한다.
+
+import SwiftUI
+import MSolitaireKit
+
+// MARK: - 모델
+
+enum LanguageSetting: String, Codable, CaseIterable, Identifiable {
+    case system
+    case en
+    case ko
+
+    var id: String { rawValue }
+
+    var titleKey: String {
+        switch self {
+        case .system: return "lang.system"
+        case .en: return "lang.en"
+        case .ko: return "lang.ko"
+        }
+    }
+
+    var code: String {
+        switch self {
+        case .en: return "en"
+        case .ko: return "ko"
+        case .system:
+            let preferred = Locale.preferredLanguages.first ?? "en"
+            return preferred.hasPrefix("ko") ? "ko" : "en"
+        }
+    }
+}
+
+struct AppSettings: Codable, Equatable {
+    var table: String = "green"
+    var back: String = "lattice"
+    var language: LanguageSetting = .system
+    var klondikeDraw: Int = 1
+    var spiderSuits: Int = 1
+    var soundEnabled: Bool = true
+    /// 안전한 카드(에이스·2·더 필요 없는 카드)를 파운데이션으로 자동 이동.
+    var autoMoveEnabled: Bool = true
+    /// 파운데이션 이동만으로 이길 수 있으면 판을 자동으로 끝낸다.
+    var autoFinishEnabled: Bool = true
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case table, back, language, klondikeDraw, spiderSuits, soundEnabled
+        case autoMoveEnabled, autoFinishEnabled
+    }
+
+    /// v0.1.0 설정 파일에는 soundEnabled 키가 없다. 없으면 켜짐으로 읽는다.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        table = try container.decodeIfPresent(String.self, forKey: .table) ?? "green"
+        back = try container.decodeIfPresent(String.self, forKey: .back) ?? "lattice"
+        language = try container.decodeIfPresent(LanguageSetting.self, forKey: .language) ?? .system
+        klondikeDraw = try container.decodeIfPresent(Int.self, forKey: .klondikeDraw) ?? 1
+        spiderSuits = try container.decodeIfPresent(Int.self, forKey: .spiderSuits) ?? 1
+        soundEnabled = try container.decodeIfPresent(Bool.self, forKey: .soundEnabled) ?? true
+        autoMoveEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoMoveEnabled) ?? true
+        autoFinishEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoFinishEnabled) ?? true
+    }
+}
+
+struct GameStat: Codable, Equatable {
+    var played: Int = 0
+    var won: Int = 0
+    var bestScore: Int = 0
+    var bestTime: Int = 0
+
+    var winRate: Double {
+        played > 0 ? Double(won) / Double(played) : 0
+    }
+}
+
+struct Stats: Codable, Equatable {
+    var games: [String: GameStat] = [:]
+
+    func stat(_ kind: GameKind) -> GameStat {
+        games[kind.rawValue] ?? GameStat()
+    }
+
+    mutating func recordWin(_ kind: GameKind, score: Int, time: Int) {
+        var stat = games[kind.rawValue] ?? GameStat()
+        stat.played += 1
+        stat.won += 1
+        stat.bestScore = max(stat.bestScore, score)
+        if stat.bestTime == 0 || time < stat.bestTime {
+            stat.bestTime = time
+        }
+        games[kind.rawValue] = stat
+    }
+
+    mutating func recordLoss(_ kind: GameKind) {
+        var stat = games[kind.rawValue] ?? GameStat()
+        stat.played += 1
+        games[kind.rawValue] = stat
+    }
+}
+
+struct SavedGame: Codable {
+    var snapshot: GameSnapshot
+    var elapsed: Int
+    /// v0.3.0에서 추가. 기존 save.json에는 없으므로 nil로 읽힌다.
+    var challenge: ActiveChallenge?
+    var usedUndo: Bool?
+    var usedHint: Bool?
+}
+
+struct Selection: Equatable {
+    let pile: PileID
+    let index: Int
+}
+
+// MARK: - 컨트롤러
+
+@MainActor
+final class GameController: ObservableObject {
+    @Published private(set) var revision = 0
+    @Published private(set) var kind: GameKind = .klondike
+    @Published private(set) var game: BaseGame
+    @Published var settings: AppSettings {
+        didSet { settingsChanged(from: oldValue) }
+    }
+    @Published private(set) var stats: Stats
+    @Published private(set) var dailyState: DailyState
+    @Published private(set) var collectionState: CollectionState
+    @Published private(set) var achievementState: AchievementState
+    @Published private(set) var activeChallenge: ActiveChallenge?
+    @Published private(set) var lastChallengeSummary: ChallengeSummary?
+    @Published var selection: Selection?
+    @Published var hint: Hint?
+    @Published var message: String?
+    /// 1초마다 바뀌지만 @Published가 아니다. 상단 시간 타일만 TimelineView로 갱신해
+    /// 매초 RootView 전체(카드 판 포함)를 다시 그리지 않는다.
+    var elapsed: Int = 0
+    @Published var showWin = false
+    @Published var showLost = false
+    @Published var showSettings = false
+    @Published var showStats = false
+    @Published var showDaily = false
+    @Published var showStarClub = false
+    @Published var showCollections = false
+    @Published var showHelp = false
+    @Published var showNewConfirm = false
+    @Published var showRestartConfirm = false
+    @Published var achievementToastID: String?
+    @Published private(set) var pendingNewKind: GameKind?
+    /// 마지막으로 열었던 컬렉션. 컬렉션 시트를 다시 열면 이 상세로 바로 들어간다.
+    @Published var collectionReturnID: String?
+
+    private var undoStack: [GameSnapshot] = []
+    private var timer: Timer?
+    private var outcomeRecorded = false
+    private var usedUndoThisGame = false
+    private var usedHintThisGame = false
+    private var messageToken = UUID()
+    private var hintToken = UUID()
+    private var achievementToastToken = UUID()
+
+    private static let supportURL: URL = {
+        let base: URL
+        if let override = ProcessInfo.processInfo.environment["MS_SOLITAIRE_DATA_DIR"],
+           !override.isEmpty {
+            base = URL(fileURLWithPath: override, isDirectory: true)
+        } else {
+            base = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/MS-Solitaire", isDirectory: true)
+        }
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }()
+
+    private static let settingsURL = supportURL.appendingPathComponent("settings.json")
+    private static let statsURL = supportURL.appendingPathComponent("stats.json")
+    private static let saveURL = supportURL.appendingPathComponent("save.json")
+    private static let dailyURL = supportURL.appendingPathComponent("daily.json")
+    private static let achievementsURL = supportURL.appendingPathComponent("achievements.json")
+    private static let collectionsURL = supportURL.appendingPathComponent("collections.json")
+    private static let logURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Logs/MS-Solitaire.log")
+
+    // MARK: 초기화
+
+    init() {
+        let loadedSettings = Self.load(AppSettings.self, from: Self.settingsURL) ?? AppSettings()
+        let loadedStats = Self.load(Stats.self, from: Self.statsURL) ?? Stats()
+        let loadedDaily = Self.load(DailyState.self, from: Self.dailyURL) ?? DailyState()
+        let loadedCollections = Self.load(CollectionState.self, from: Self.collectionsURL)
+            ?? CollectionState()
+        let loadedAchievements = Self.load(AchievementState.self, from: Self.achievementsURL)
+            ?? AchievementState()
+
+        var startKind: GameKind = .klondike
+        var startGame: BaseGame
+        var startElapsed = 0
+        var startChallenge: ActiveChallenge?
+        var startUsedUndo = false
+        var startUsedHint = false
+        var restored = false
+
+        if let saved = Self.load(SavedGame.self, from: Self.saveURL),
+           saved.snapshot.status == .playing {
+            startKind = saved.snapshot.kind
+            let options = saved.snapshot.options
+            startGame = GameFactory.make(kind: startKind,
+                                         seed: saved.snapshot.seed,
+                                         options: options)
+            startGame.restore(saved.snapshot)
+            startElapsed = max(0, saved.elapsed)
+            startChallenge = saved.challenge.flatMap { active in
+                guard active.gameKind == startKind else { return nil }
+                if active.mode == .collection,
+                   CollectionCatalog.challenge(id: active.id) == nil {
+                    return nil
+                }
+                return active
+            }
+            startUsedUndo = saved.usedUndo ?? false
+            startUsedHint = saved.usedHint ?? false
+            restored = true
+        } else {
+            let options = GameOptions(klondikeDraw: loadedSettings.klondikeDraw,
+                                      spiderSuits: loadedSettings.spiderSuits)
+            startGame = GameFactory.make(kind: startKind, seed: GameFactory.randomSeed(), options: options)
+        }
+
+        if !loadedStats.games.isEmpty {
+            // 통계 파일이 손상되지 않았는지 확인하는 김에 다시 저장한다.
+            Self.write(loadedStats, to: Self.statsURL)
+        }
+
+        self.settings = loadedSettings
+        self.stats = loadedStats
+        self.dailyState = loadedDaily
+        self.collectionState = loadedCollections
+        self.achievementState = loadedAchievements
+        self.kind = startKind
+        self.game = startGame
+        self.elapsed = startElapsed
+        self.activeChallenge = startChallenge
+        self.collectionReturnID = startChallenge.flatMap {
+            $0.mode == .collection ? CollectionCatalog.challenge(id: $0.id)?.collection.id : nil
+        }
+        self.usedUndoThisGame = startUsedUndo
+        self.usedHintThisGame = startUsedHint
+
+        L10n.shared.set(code: loadedSettings.language.code)
+        SoundPlayer.shared.isEnabled = loadedSettings.soundEnabled
+        if restored { showMessage(L("msg.restored")) }
+        startTimer()
+    }
+
+    deinit {
+        timer?.invalidate()
+    }
+
+    // MARK: 저장
+
+    private static func load<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            log("decode \(url.lastPathComponent) failed: \(error)")
+            return nil
+        }
+    }
+
+    private static func write<T: Encodable>(_ value: T, to url: URL) {
+        do {
+            let data = try JSONEncoder().encode(value)
+            try data.write(to: url, options: [.atomic])
+        } catch {
+            log("write \(url.lastPathComponent) failed: \(error)")
+        }
+    }
+
+    private static func log(_ text: String) {
+        let line = "[\(ISO8601DateFormatter().string(from: Date()))] \(text)\n"
+        guard let data = line.data(using: .utf8) else { return }
+        if let handle = try? FileHandle(forWritingTo: logURL) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+        } else {
+            try? FileManager.default.createDirectory(
+                at: logURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try? data.write(to: logURL, options: [.atomic])
+        }
+    }
+
+    func saveNow() {
+        save()
+    }
+
+    private func save() {
+        if game.status == .playing {
+            Self.write(SavedGame(snapshot: game.snapshot(),
+                                 elapsed: elapsed,
+                                 challenge: activeChallenge,
+                                 usedUndo: usedUndoThisGame,
+                                 usedHint: usedHintThisGame),
+                       to: Self.saveURL)
+        } else {
+            try? FileManager.default.removeItem(at: Self.saveURL)
+        }
+        Self.write(settings, to: Self.settingsURL)
+        Self.write(stats, to: Self.statsURL)
+    }
+
+    private func saveChallenges() {
+        Self.write(dailyState, to: Self.dailyURL)
+        Self.write(collectionState, to: Self.collectionsURL)
+        Self.write(achievementState, to: Self.achievementsURL)
+    }
+
+    private func settingsChanged(from old: AppSettings) {
+        L10n.shared.set(code: settings.language.code)
+        SoundPlayer.shared.isEnabled = settings.soundEnabled
+        if settings.soundEnabled && !old.soundEnabled {
+            SoundPlayer.shared.play(.select)
+        }
+        if settings.klondikeDraw != old.klondikeDraw || settings.spiderSuits != old.spiderSuits {
+            showMessage(L("settings.note"))
+        }
+        Self.write(settings, to: Self.settingsURL)
+        bump()
+    }
+
+    // MARK: 새 게임·전환
+
+    func newGame(kind newKind: GameKind? = nil) {
+        let hadChallenge = activeChallenge != nil
+        let abandoned = abandonActiveChallenge()
+        let target = newKind ?? kind
+        kind = target
+        let options = GameOptions(klondikeDraw: settings.klondikeDraw,
+                                  spiderSuits: settings.spiderSuits)
+        game = GameFactory.make(kind: target, seed: GameFactory.randomSeed(), options: options)
+        clearActionState()
+        elapsed = 0
+        startTimer()
+        if abandoned {
+            showMessage(L("msg.challenge.abandoned"))
+        } else if hadChallenge {
+            showMessage(L("msg.collection.left"))
+        } else {
+            showMessage(L("msg.new.deal"))
+        }
+        SoundPlayer.shared.play(.deal)
+        save()
+        bump()
+    }
+
+    private func clearActionState() {
+        selection = nil
+        hint = nil
+        message = nil
+        undoStack.removeAll()
+        outcomeRecorded = false
+        usedUndoThisGame = false
+        usedHintThisGame = false
+        lastChallengeSummary = nil
+        showWin = false
+        showLost = false
+    }
+
+    func requestNewGame(kind newKind: GameKind? = nil) {
+        if hasProgress {
+            pendingNewKind = newKind
+            showNewConfirm = true
+        } else {
+            newGame(kind: newKind)
+        }
+    }
+
+    func confirmPendingNewGame() {
+        let target = pendingNewKind
+        pendingNewKind = nil
+        showNewConfirm = false
+        newGame(kind: target)
+    }
+
+    func cancelPendingNewGame() {
+        pendingNewKind = nil
+        showNewConfirm = false
+    }
+
+    func resetProgress() {
+        stats = Stats()
+        dailyState = DailyState()
+        collectionState = CollectionState()
+        achievementState = AchievementState()
+        activeChallenge = nil
+        lastChallengeSummary = nil
+        usedUndoThisGame = false
+        usedHintThisGame = false
+        Self.write(stats, to: Self.statsURL)
+        saveChallenges()
+        save()
+        showMessage(L("msg.progress.reset"))
+        bump()
+    }
+
+    /// v0.2.0 호출부 호환.
+    func resetStats() {
+        resetProgress()
+    }
+
+    /// 자체 검사·스냅숏 복원용. 통계·일일·컬렉션·배지를 한 번에 교체한다.
+    func restoreProgress(stats: Stats, daily: DailyState,
+                         collections: CollectionState = CollectionState(),
+                         achievements: AchievementState) {
+        self.stats = stats
+        self.dailyState = daily
+        self.collectionState = collections
+        self.achievementState = achievements
+        Self.write(stats, to: Self.statsURL)
+        saveChallenges()
+        bump()
+    }
+
+    func restartDeal() {
+        showRestartConfirm = false
+        if let active = activeChallenge {
+            _ = abandonActiveChallenge()
+            switch active.mode {
+            case .daily:
+                startDaily(kind: active.gameKind, day: active.id, practice: true)
+            case .event:
+                startEvent(day: active.id, practice: true)
+            case .collection:
+                startCollectionChallenge(id: active.id, autoRestart: true)
+            }
+            return
+        }
+
+        let options = game.options
+        let seed = game.seed
+        game = GameFactory.make(kind: kind, seed: seed, options: options)
+        clearActionState()
+        elapsed = 0
+        startTimer()
+        showMessage(L("msg.restart"))
+        SoundPlayer.shared.play(.deal)
+        save()
+        bump()
+    }
+
+    /// 진행 중인 판을 처음부터 다시 시작한다. 진행이 있으면 먼저 확인한다.
+    func requestRestart() {
+        if hasProgress {
+            showRestartConfirm = true
+        } else {
+            restartDeal()
+        }
+    }
+
+    func confirmRestart() {
+        restartDeal()
+    }
+
+    func cancelRestart() {
+        showRestartConfirm = false
+    }
+
+    /// 결과 패널에서 도전 목록으로 돌아간다. 컬렉션은 마지막 컬렉션 상세로 바로 연다.
+    func returnToChallengeList() {
+        guard let summary = lastChallengeSummary else { return }
+        showWin = false
+        showLost = false
+        switch summary.mode {
+        case .collection:
+            showCollections = true
+        case .daily, .event:
+            showDaily = true
+        }
+    }
+
+    var hasProgress: Bool {
+        game.started && game.status == .playing && game.moves > 0
+    }
+
+    // MARK: 오늘의 도전·이벤트
+
+    var today: String { DailyClock.todayKey() }
+
+    func dailyChallenge(kind: GameKind, day: String? = nil) -> DailyChallenge {
+        DailyChallenge.make(day: day ?? today, kind: kind)
+    }
+
+    func currentEvent(day: String? = nil) -> DailyEvent {
+        DailyEvent.make(day: day ?? today)
+    }
+
+    func isActiveDaily(kind: GameKind, day: String? = nil) -> Bool {
+        guard let active = activeChallenge else { return false }
+        return active.mode == .daily
+            && active.id == (day ?? today)
+            && active.gameKind == kind
+    }
+
+    func isActiveEvent(day: String? = nil) -> Bool {
+        guard let active = activeChallenge else { return false }
+        return active.mode == .event && active.id == (day ?? today)
+    }
+
+    func startDaily(kind newKind: GameKind, day requestedDay: String? = nil,
+                    practice: Bool = false) {
+        let day = requestedDay ?? today
+        let challenge = DailyChallenge.make(day: day, kind: newKind)
+        if isActiveDaily(kind: newKind, day: day) {
+            showMessage(L("msg.challenge.inprogress"))
+            showDaily = false
+            return
+        }
+
+        let abandoned = abandonActiveChallenge()
+        var isPractice = practice
+        let recorded = dailyState.dailyResult(day: day, kind: newKind) != nil
+        if !isPractice && recorded { isPractice = true }
+
+        applyChallenge(mode: .daily, id: day, kind: newKind,
+                       seed: challenge.seed, options: challenge.options,
+                       ranked: !isPractice)
+        if recorded && !practice {
+            showMessage(L("msg.daily.already"))
+        } else if abandoned {
+            showMessage(L("msg.challenge.abandoned"))
+        } else {
+            showMessage(isPractice ? L("msg.daily.practice") : L("msg.daily.started"))
+        }
+        showDaily = false
+        SoundPlayer.shared.play(.deal)
+    }
+
+    func startEvent(day requestedDay: String? = nil, practice: Bool = false) {
+        let day = requestedDay ?? today
+        let event = DailyEvent.make(day: day)
+        if isActiveEvent(day: day) {
+            showMessage(L("msg.challenge.inprogress"))
+            showDaily = false
+            return
+        }
+
+        let abandoned = abandonActiveChallenge()
+        var isPractice = practice
+        let recorded = dailyState.eventResult(day: day) != nil
+        if !isPractice && recorded { isPractice = true }
+
+        applyChallenge(mode: .event, id: day, kind: event.kind,
+                       seed: event.seed, options: event.options,
+                       ranked: !isPractice)
+        if recorded && !practice {
+            showMessage(L("msg.event.already"))
+        } else if abandoned {
+            showMessage(L("msg.challenge.abandoned"))
+        } else {
+            showMessage(isPractice ? L("msg.event.practice") : L("msg.event.started"))
+        }
+        showDaily = false
+        SoundPlayer.shared.play(.deal)
+    }
+
+    // MARK: 컬렉션
+
+    func collectionDef(id: String) -> CollectionDef? {
+        CollectionCatalog.collection(id: id)
+    }
+
+    func collectionProgress(id: String) -> CollectionProgress? {
+        guard let def = CollectionCatalog.collection(id: id) else { return nil }
+        return collectionState.progress(for: def)
+    }
+
+    func collectionResult(challengeID: String) -> DailyResult? {
+        collectionState.result(challengeID: challengeID)
+    }
+
+    func isCollectionUnlocked(id: String) -> Bool {
+        guard let def = CollectionCatalog.collection(id: id) else { return false }
+        return starLevel >= def.unlockLevel
+    }
+
+    func isActiveCollection(challengeID: String) -> Bool {
+        guard let active = activeChallenge else { return false }
+        return active.mode == .collection && active.id == challengeID
+    }
+
+    func startCollectionChallenge(id: String, autoRestart: Bool = false) {
+        guard let entry = CollectionCatalog.challenge(id: id) else { return }
+        let collection = entry.collection
+        let challenge = entry.challenge
+        if !autoRestart && !isCollectionUnlocked(id: collection.id) {
+            showMessage(LF("msg.collection.locked", collection.unlockLevel))
+            return
+        }
+        if isActiveCollection(challengeID: id) {
+            showMessage(L("msg.challenge.inprogress"))
+            showCollections = false
+            return
+        }
+
+        _ = abandonActiveChallenge()
+        collectionReturnID = collection.id
+        applyChallenge(mode: .collection, id: challenge.id, kind: challenge.kind,
+                       seed: challenge.seed, options: challenge.options, ranked: true)
+        showMessage(autoRestart ? L("msg.collection.restarted")
+                                : L("msg.collection.started"))
+        showCollections = false
+        SoundPlayer.shared.play(.deal)
+    }
+
+    private func applyChallenge(mode: ChallengeMode, id: String, kind newKind: GameKind,
+                                seed: UInt64, options: GameOptions, ranked: Bool) {
+        kind = newKind
+        game = GameFactory.make(kind: newKind, seed: seed, options: options)
+        clearActionState()
+        activeChallenge = ActiveChallenge(mode: mode, id: id,
+                                          gameKind: newKind, ranked: ranked)
+        elapsed = 0
+        startTimer()
+        save()
+        bump()
+    }
+
+    /// 진행 중인 도전을 기권 처리한다. 실제로 기록했으면 true.
+    @discardableResult
+    private func abandonActiveChallenge() -> Bool {
+        guard let active = activeChallenge else { return false }
+        activeChallenge = nil
+        // 컬렉션은 재도전이 자유로워 기권을 기록하지 않는다.
+        if active.mode == .collection { return false }
+        guard active.ranked else { return false }
+        let result = DailyResult.abandoned(score: game.score, time: elapsed,
+                                           moves: game.moves)
+        storeChallengeResult(active: active, result: result)
+        return true
+    }
+
+    private func storeChallengeResult(active: ActiveChallenge, result: DailyResult) {
+        switch active.mode {
+        case .daily:
+            dailyState.recordDaily(day: active.id, kind: active.gameKind, result: result)
+        case .event:
+            dailyState.recordEvent(day: active.id, result: result)
+        case .collection:
+            collectionState.record(challengeID: active.id, result: result)
+        }
+        saveChallenges()
+    }
+
+    var activeChallengeInfo: ActiveChallengeInfo? {
+        guard let active = activeChallenge else { return nil }
+        switch active.mode {
+        case .daily:
+            let challenge = DailyChallenge.make(day: active.id, kind: active.gameKind)
+            return ActiveChallengeInfo(mode: .daily, title: L("daily.title"),
+                                       labelKey: active.ranked ? "daily.ranked" : "daily.practice",
+                                       goals: challenge.goals, ranked: active.ranked)
+        case .event:
+            let event = DailyEvent.make(day: active.id)
+            return ActiveChallengeInfo(mode: .event, title: L(event.titleKey),
+                                       labelKey: active.ranked ? "daily.ranked" : "daily.practice",
+                                       goals: event.goals, ranked: active.ranked)
+        case .collection:
+            guard let entry = CollectionCatalog.challenge(id: active.id) else { return nil }
+            return ActiveChallengeInfo(mode: .collection,
+                                       title: collectionTitle(entry.collection, entry.challenge),
+                                       labelKey: "collection.attempt",
+                                       goals: entry.challenge.goals,
+                                       ranked: true)
+        }
+    }
+
+    private func collectionTitle(_ collection: CollectionDef,
+                                 _ challenge: CollectionChallengeDef) -> String {
+        "\(L(collection.titleKey)) · \(LF("collection.challenge", challenge.number))"
+    }
+
+    var dailyStarsToday: Int {
+        let day = today
+        return dailyState.dailyStars(on: day)
+            + (dailyState.eventResult(day: day)?.stars ?? 0)
+    }
+
+    var dailyStarsPossible: Int { 18 }
+
+    var dailyStreak: Int {
+        GameKind.allCases.map {
+            dailyState.displayStreak(kind: $0, today: today)
+        }.max() ?? 0
+    }
+
+    var dailyChipText: String {
+        dailyStreak > 0 ? LF("daily.chip.streak", dailyStreak) : L("action.daily")
+    }
+
+    // MARK: 별 클럽
+
+    var totalStars: Int { dailyState.totalStars + collectionState.totalStars }
+    var starLevel: Int { StarClub.level(for: totalStars) }
+
+    var availableTableKeys: [String] {
+        tableKeys.filter { StarClub.requiredLevel(forTable: $0) <= starLevel }
+    }
+
+    var availableBackKeys: [String] {
+        backKeys.filter { StarClub.requiredLevel(forBack: $0) <= starLevel }
+    }
+
+    /// 현재 선택값이 잠겨 있어도 Picker가 깨지지 않게 목록에 남긴다.
+    var tableOptions: [String] {
+        var keys = availableTableKeys
+        if !keys.contains(settings.table) { keys.append(settings.table) }
+        return keys
+    }
+
+    var backOptions: [String] {
+        var keys = availableBackKeys
+        if !keys.contains(settings.back) { keys.append(settings.back) }
+        return keys
+    }
+
+    func achievementStatus(id: String) -> AchievementStatus? {
+        AchievementCatalog.status(id: id, stats: stats, daily: dailyState,
+                                  achievements: achievementState)
+    }
+
+    func achievementStatuses() -> [AchievementStatus] {
+        AchievementCatalog.statuses(stats: stats, daily: dailyState,
+                                    achievements: achievementState)
+    }
+
+    // MARK: 타이머
+
+    private func startTimer() {
+        timer?.invalidate()
+        guard game.status == .playing else { return }
+        let clock = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.elapsed += 1
+            }
+        }
+        RunLoop.main.add(clock, forMode: .common)
+        timer = clock
+    }
+
+    private func stopTimer() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    // MARK: 입력
+
+    func tap(pile: PileID, index: Int) {
+        guard game.status == .playing else { return }
+        hint = nil
+        if pile.kind == .stock {
+            drawStock()
+            return
+        }
+        switch kind {
+        case .pyramid: pyramidTap(pile)
+        case .triPeaks: triPeaksTap(pile)
+        default: standardTap(pile: pile, index: index)
+        }
+    }
+
+    func tapStock() {
+        drawStock()
+    }
+
+    func doubleTap(pile: PileID, index: Int) {
+        guard game.status == .playing else { return }
+        hint = nil
+        switch kind {
+        case .pyramid, .triPeaks:
+            // 한 번 누를 때 이미 처리했다(킹 제거 또는 짝 선택).
+            return
+        default:
+            if pile.kind == .stock {
+                drawStock()
+                return
+            }
+            guard let target = game.autoMoveTarget(from: pile, at: index) else {
+                SoundPlayer.shared.play(.invalid)
+                showMessage(L("msg.invalid"))
+                return
+            }
+            let before = game.snapshot()
+            if game.performMove(from: pile, at: index, to: target) {
+                undoStack.append(before)
+                trimUndo()
+                SoundPlayer.shared.play(.place)
+                finishAction()
+            } else {
+                SoundPlayer.shared.play(.invalid)
+                showMessage(L("msg.invalid"))
+            }
+        }
+    }
+
+    private func pyramidTap(_ pile: PileID) {
+        guard let pyramid = game as? Pyramid else { return }
+        guard pyramid.isAvailable(pile), pyramid.topCard(pile) != nil else { return }
+
+        if let current = selection?.pile, current != pile {
+            let before = game.snapshot()
+            if pyramid.removePair(current, pile) {
+                undoStack.append(before)
+                trimUndo()
+                SoundPlayer.shared.play(.place)
+                finishAction()
+                return
+            }
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.pyramid.pair"))
+            // 새 카드 선택으로 넘어간다.
+        }
+
+        if let current = selection, current.pile == pile {
+            selection = nil
+            bump()
+            return
+        }
+
+        guard let card = pyramid.topCard(pile) else { return }
+        if card.rank == .king {
+            let before = game.snapshot()
+            if pyramid.removePair(pile, nil) {
+                undoStack.append(before)
+                trimUndo()
+                SoundPlayer.shared.play(.place)
+                finishAction()
+            }
+            return
+        }
+        selection = Selection(pile: pile, index: 0)
+        message = L("msg.select")
+        SoundPlayer.shared.play(.select)
+        bump()
+    }
+
+    private func triPeaksTap(_ pile: PileID) {
+        guard let tri = game as? TriPeaks, pile.kind == .peak else { return }
+        guard tri.canPlay(slot: pile.index) else {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.tripeaks.invalid"))
+            return
+        }
+        let before = game.snapshot()
+        if tri.play(slot: pile.index) {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+            finishAction()
+        }
+    }
+
+    private func standardTap(pile: PileID, index: Int) {
+        if let current = selection {
+            if current.pile == pile && current.index == index {
+                selection = nil
+                bump()
+                return
+            }
+            if let run = game.movableRun(from: current.pile, at: current.index),
+               game.canDrop(run, from: current.pile, to: pile) {
+                let before = game.snapshot()
+                if game.performMove(from: current.pile, at: current.index, to: pile) {
+                    undoStack.append(before)
+                    trimUndo()
+                    SoundPlayer.shared.play(.place)
+                    finishAction()
+                    return
+                }
+            }
+            // 옮기지 못하면 새 카드를 선택할 수 있는지 본다.
+            if game.isSelectable(pile, at: index) {
+                selection = Selection(pile: pile, index: index)
+                SoundPlayer.shared.play(.select)
+                bump()
+            } else {
+                SoundPlayer.shared.play(.invalid)
+                showMessage(L("msg.invalid"))
+            }
+            return
+        }
+
+        if game.isSelectable(pile, at: index) {
+            selection = Selection(pile: pile, index: index)
+            message = nil
+            SoundPlayer.shared.play(.select)
+            bump()
+        }
+    }
+
+    func move(from: PileID, index: Int, to: PileID) {
+        guard game.status == .playing, from != to else { return }
+        guard let run = game.movableRun(from: from, at: index),
+              game.canDrop(run, from: from, to: to) else {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.invalid"))
+            return
+        }
+        let before = game.snapshot()
+        if game.performMove(from: from, at: index, to: to) {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+            finishAction()
+        }
+    }
+
+    func drawStock() {
+        guard game.status == .playing else { return }
+        hint = nil
+        if kind == .spider, let spider = game as? Spider, !spider.canDealStock {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.spider.empty"))
+            return
+        }
+        let before = game.snapshot()
+        game.drawFromStock()
+        guard game.piles != before.piles || game.score != before.score else {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.turn.stock"))
+            return
+        }
+        undoStack.append(before)
+        trimUndo()
+        SoundPlayer.shared.play(.draw)
+        finishAction()
+    }
+
+    // MARK: 힌트·실행 취소
+
+    func showHint() {
+        guard game.status == .playing else { return }
+        guard let found = game.hint() else {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.hint.none"))
+            return
+        }
+        switch found.action {
+        case .none:
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.hint.none"))
+        case .stock:
+            usedHintThisGame = true
+            SoundPlayer.shared.play(.hint)
+            showMessage(L("msg.hint.stock"))
+            hint = found
+            scheduleHintClear()
+        case .move:
+            usedHintThisGame = true
+            SoundPlayer.shared.play(.hint)
+            showMessage(L("msg.hint"))
+            hint = found
+            scheduleHintClear()
+        }
+        bump()
+    }
+
+    private func scheduleHintClear() {
+        let token = UUID()
+        hintToken = token
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self, self.hintToken == token else { return }
+            self.hint = nil
+            self.bump()
+        }
+    }
+
+    func undo() {
+        guard game.status == .playing else { return }
+        guard let snapshot = undoStack.popLast() else {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.undo.empty"))
+            return
+        }
+        game.restore(snapshot)
+        selection = nil
+        hint = nil
+        message = nil
+        usedUndoThisGame = true
+        SoundPlayer.shared.play(.undo)
+        save()
+        bump()
+    }
+
+    var canUndo: Bool { !undoStack.isEmpty && game.status == .playing }
+
+    // MARK: 마무리 판정
+
+    private func trimUndo() {
+        if undoStack.count > 200 {
+            undoStack.removeFirst(undoStack.count - 200)
+        }
+    }
+
+    private func finishAction() {
+        selection = nil
+        hint = nil
+        if settings.autoMoveEnabled { autoMoveSafeCards() }
+        if settings.autoFinishEnabled { autoFinishIfPossible() }
+        checkOutcome()
+        save()
+        bump()
+    }
+
+    /// 파운데이션으로 올릴 수 있는 카드 더미(클론다이크·프리셀).
+    private func autoFoundationSources() -> [PileID] {
+        switch kind {
+        case .klondike:
+            return [PileID(.waste, 0)] + (0..<7).map { PileID(.tableau, $0) }
+        case .freeCell:
+            return (0..<8).map { PileID(.tableau, $0) }
+                + (0..<4).map { PileID(.freeCell, $0) }
+        default:
+            return []
+        }
+    }
+
+    private func foundationRank(of suit: Suit) -> Int {
+        for f in 0..<4 {
+            if let top = game.topCard(PileID(.foundation, f)), top.suit == suit {
+                return top.rank.rawValue
+            }
+        }
+        return 0
+    }
+
+    /// 반대색 파운데이션이 충분히 올라와 있어, 올려도 열 배치를 막지 않는 카드인지.
+    private func isSafeToFoundation(_ card: Card) -> Bool {
+        if card.rank == .ace || card.rank == .two { return true }
+        let needed = card.rank.rawValue - 1
+        for suit in Suit.allCases where suit.isRed != card.suit.isRed {
+            if foundationRank(of: suit) < needed { return false }
+        }
+        return true
+    }
+
+    /// 안전한 카드만 파운데이션으로 자동 이동한다(한 번에 묶어 실행 취소 1회).
+    func autoMoveSafeCards() {
+        guard game.status == .playing, !autoFoundationSources().isEmpty else { return }
+        let before = game.snapshot()
+        var movedAny = false
+        var guardCount = 0
+        while guardCount < 40 && game.status == .playing {
+            guardCount += 1
+            var moved = false
+            for source in autoFoundationSources() {
+                guard let top = game.topCard(source), top.isFaceUp,
+                      isSafeToFoundation(top) else { continue }
+                for f in 0..<4 {
+                    let target = PileID(.foundation, f)
+                    if game.canDrop([top], from: source, to: target) {
+                        if game.performMove(from: source,
+                                            at: game.count(source) - 1, to: target) {
+                            moved = true
+                            movedAny = true
+                        }
+                        break
+                    }
+                }
+                if moved { break }
+            }
+            if !moved { break }
+        }
+        if movedAny {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+        }
+    }
+
+    /// 파운데이션으로만 끝까지 올릴 수 있으면(=이미 이긴 판) 한 번에 클리어한다.
+    func autoFinishIfPossible() {
+        guard game.status == .playing, !autoFoundationSources().isEmpty else { return }
+        let probe = GameFactory.make(kind: kind, seed: game.seed, options: game.options)
+        probe.restore(game.snapshot())
+        guard drainFoundations(probe) && probe.status == .won else { return }
+
+        let before = game.snapshot()
+        if drainFoundations(game) {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+        }
+    }
+
+    @discardableResult
+    private func drainFoundations(_ target: BaseGame) -> Bool {
+        var movedAny = false
+        var guardCount = 0
+        while guardCount < 200 && target.status == .playing {
+            guardCount += 1
+            var moved = false
+            for source in autoFoundationSources() {
+                guard let top = target.topCard(source), top.isFaceUp else { continue }
+                for f in 0..<4 {
+                    let foundation = PileID(.foundation, f)
+                    if target.canDrop([top], from: source, to: foundation) {
+                        if target.performMove(from: source,
+                                              at: target.count(source) - 1,
+                                              to: foundation) {
+                            moved = true
+                            movedAny = true
+                        }
+                        break
+                    }
+                }
+                if moved { break }
+            }
+            if !moved { break }
+        }
+        return movedAny
+    }
+
+    private func checkOutcome() {
+        switch game.status {
+        case .won:
+            stopTimer()
+            if !outcomeRecorded {
+                outcomeRecorded = true
+                let before = unlockedIDs()
+                stats.recordWin(kind, score: game.score, time: elapsed)
+
+                let clean = !usedUndoThisGame
+                if clean { achievementState.cleanWins += 1 }
+
+                finishChallenge()
+                showWin = true
+                SoundPlayer.shared.play(.win)
+                Self.write(stats, to: Self.statsURL)
+                if clean { Self.write(achievementState, to: Self.achievementsURL) }
+                announceAchievements(since: before)
+                try? FileManager.default.removeItem(at: Self.saveURL)
+            }
+        case .lost:
+            stopTimer()
+            if !outcomeRecorded {
+                outcomeRecorded = true
+                let before = unlockedIDs()
+                stats.recordLoss(kind)
+                finishChallenge()
+                showLost = true
+                SoundPlayer.shared.play(.lose)
+                Self.write(stats, to: Self.statsURL)
+                announceAchievements(since: before)
+                try? FileManager.default.removeItem(at: Self.saveURL)
+            }
+        case .playing:
+            break
+        }
+    }
+
+    /// 진행 중인 도전 결과를 남기고 요약을 만든다(일일·이벤트·컬렉션).
+    private func finishChallenge() {
+        guard let active = activeChallenge else { return }
+        let goals: [DailyGoal]
+        let result: DailyResult
+        let title: String
+        let labelKey: String
+
+        switch active.mode {
+        case .daily:
+            let challenge = DailyChallenge.make(day: active.id, kind: active.gameKind)
+            goals = challenge.goals
+            result = challenge.evaluate(game: game, elapsed: elapsed,
+                                        usedUndo: usedUndoThisGame,
+                                        usedHint: usedHintThisGame)
+            title = L("daily.title")
+            labelKey = active.ranked ? "daily.ranked" : "daily.practice"
+        case .event:
+            let event = DailyEvent.make(day: active.id)
+            goals = event.goals
+            result = event.evaluate(game: game, elapsed: elapsed,
+                                    usedUndo: usedUndoThisGame,
+                                    usedHint: usedHintThisGame)
+            title = L(event.titleKey)
+            labelKey = active.ranked ? "daily.ranked" : "daily.practice"
+        case .collection:
+            guard let entry = CollectionCatalog.challenge(id: active.id) else {
+                activeChallenge = nil
+                return
+            }
+            goals = entry.challenge.goals
+            result = entry.challenge.evaluate(game: game, elapsed: elapsed,
+                                              usedUndo: usedUndoThisGame,
+                                              usedHint: usedHintThisGame)
+            title = collectionTitle(entry.collection, entry.challenge)
+            labelKey = "collection.attempt"
+        }
+
+        if active.ranked || active.mode == .collection {
+            storeChallengeResult(active: active, result: result)
+        }
+        lastChallengeSummary = ChallengeSummary(mode: active.mode,
+                                                kind: active.gameKind,
+                                                title: title,
+                                                labelKey: labelKey,
+                                                goals: goals,
+                                                result: result,
+                                                ranked: active.ranked)
+        activeChallenge = nil
+    }
+
+    private func unlockedIDs() -> Set<String> {
+        Set(achievementStatuses().filter(\.unlocked).map(\.id))
+    }
+
+    private func announceAchievements(since before: Set<String>) {
+        let newly = achievementStatuses().filter {
+            $0.unlocked && !before.contains($0.id)
+        }
+        guard let first = newly.first else { return }
+
+        achievementToastID = first.id
+        let token = UUID()
+        achievementToastToken = token
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard let self, self.achievementToastToken == token else { return }
+            self.achievementToastID = nil
+        }
+    }
+
+    // MARK: 메시지
+
+    func showMessage(_ text: String) {
+        message = text
+        let token = UUID()
+        messageToken = token
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            guard let self, self.messageToken == token else { return }
+            self.message = nil
+        }
+    }
+
+    // MARK: 표시 도우미
+
+    var score: Int { game.score }
+    var moves: Int { game.moves }
+    var status: GameStatus { game.status }
+
+    var elapsedText: String {
+        let minutes = elapsed / 60
+        let seconds = elapsed % 60
+        return String(format: "%d:%02d", minutes, seconds)
+    }
+
+    var bestScore: Int { stats.stat(kind).bestScore }
+
+    var progressFraction: Double {
+        switch kind {
+        case .klondike:
+            let total = (0..<4).reduce(0) { $0 + game.count(PileID(.foundation, $1)) }
+            return Double(total) / 52.0
+        case .freeCell:
+            let total = (0..<4).reduce(0) { $0 + game.count(PileID(.foundation, $1)) }
+            return Double(total) / 52.0
+        case .spider:
+            let total = (0..<8).reduce(0) { $0 + game.count(PileID(.foundation, $1)) }
+            return Double(total) / 104.0
+        case .pyramid:
+            let left = (0..<Pyramid.slotCount).filter { !game.pile(PileID(.pyramid, $0)).isEmpty }.count
+            return Double(28 - left) / 28.0
+        case .triPeaks:
+            let left = (0..<TriPeaks.slotCount).filter { !game.pile(PileID(.peak, $0)).isEmpty }.count
+            return Double(28 - left) / 28.0
+        }
+    }
+
+    func bump() {
+        revision &+= 1
+    }
+}
