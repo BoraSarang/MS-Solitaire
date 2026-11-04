@@ -1,0 +1,1301 @@
+// SelfTest.swift — 창을 띄우지 않고 화면·상태·저장을 검증한다.
+// 실행: swift run MS-Solitaire --selftest
+
+import SwiftUI
+import AppKit
+import QuartzCore
+import MSolitaireKit
+
+@MainActor
+enum SelfTest {
+    private static var passed = 0
+    private static var failed = 0
+    private static var failures: [String] = []
+
+    // MARK: - PNG 렌더 (눈으로 확인용)
+
+    static func shots(_ directory: String) -> Int32 {
+        let temp = NSTemporaryDirectory() + "ms-solitaire-shots-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
+        setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
+        setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        defer {
+            unsetenv("MS_SOLITAIRE_DATA_DIR")
+            unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
+            try? FileManager.default.removeItem(atPath: temp)
+        }
+
+        let dir = URL(fileURLWithPath: directory, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        // 이전에 만든 참고 PNG(01-….png)만 지우고 새로 만든다.
+        if let existing = try? FileManager.default.contentsOfDirectory(at: dir,
+                                                                     includingPropertiesForKeys: nil) {
+            for file in existing where file.pathExtension == "png"
+                && file.lastPathComponent.range(of: #"^\d\d-.*\.png$"#,
+                                                options: .regularExpression) != nil {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+
+        let controller = GameController()
+        controller.settings.language = .ko
+        var index = 1
+
+        func emit<V: View>(_ name: String, _ view: V) {
+            let file = String(format: "%02d-%@.png", index, name)
+            write(view: view, to: dir.appendingPathComponent(file))
+            index += 1
+        }
+
+        func board(_ kind: GameKind) {
+            emit("\(kind.rawValue)-\(controller.settings.table)",
+                 RootView(controller: controller)
+                    .frame(width: Metrics.windowW, height: Metrics.windowH))
+        }
+
+        for kind in GameKind.allCases {
+            controller.newGame(kind: kind)
+            for (theme, back) in [("green", "lattice"), ("blue", "rays"), ("dark", "dots")] {
+                controller.settings.table = theme
+                controller.settings.back = back
+                board(kind)
+            }
+        }
+
+        controller.newGame(kind: .klondike)
+        for (theme, back) in [("wine", "chevron"), ("ocean", "stars"), ("plum", "waves")] {
+            controller.settings.table = theme
+            controller.settings.back = back
+            board(.klondike)
+        }
+
+        controller.settings.table = "green"
+        controller.settings.back = "lattice"
+        emit("settings-ko", SettingsView(controller: controller).frame(width: 540, height: 640))
+        emit("stats-ko", StatsView(controller: controller))
+        emit("help-ko", HelpView(controller: controller))
+
+        // 별 클럽·도전 화면용 진행 데이터.
+        let today = DailyClock.todayKey()
+        var daily = DailyState()
+        for offset in 0..<14 {
+            let day = DailyClock.offset(today, by: -offset)
+            for (position, kind) in GameKind.allCases.enumerated() {
+                let stars = (offset + position) % 4
+                daily.recordDaily(day: day, kind: kind,
+                                  result: DailyResult(outcome: .won, score: 900,
+                                                      time: 200, moves: 40,
+                                                      met: (0..<3).map { $0 < stars }))
+            }
+            let eventStars = (offset + 2) % 4
+            daily.recordEvent(day: day,
+                              result: DailyResult(outcome: .won, score: 1_200,
+                                                  time: 180, moves: 35,
+                                                  met: (0..<3).map { $0 < eventStars }))
+        }
+        var stats = Stats()
+        for (position, kind) in GameKind.allCases.enumerated() {
+            for win in 0..<(12 + position * 7) {
+                stats.recordWin(kind, score: 800 + win * 10, time: 300 - position * 10)
+            }
+        }
+        var achievements = AchievementState()
+        achievements.cleanWins = 8
+        controller.restoreProgress(stats: stats, daily: daily, achievements: achievements)
+
+        emit("daily-ko", DailyView(controller: controller))
+        emit("starclub-ko", StarClubView(controller: controller))
+
+        // 컬렉션 진행 데이터(게임별 3판, 혼합 2판).
+        var collections = CollectionState()
+        for (position, collection) in CollectionCatalog.gameCollections.enumerated() {
+            for index in 0..<3 {
+                let stars = 1 + (position + index) % 3
+                collections.record(challengeID: collection.challenges[index].id,
+                                   result: DailyResult(outcome: .won, score: 900,
+                                                       time: 180, moves: 45,
+                                                       met: (0..<3).map { $0 < stars }))
+            }
+        }
+        for (position, collection) in CollectionCatalog.mixedCollections.prefix(3).enumerated() {
+            for index in 0..<2 {
+                let stars = 1 + (position + index) % 3
+                collections.record(challengeID: collection.challenges[index].id,
+                                   result: DailyResult(outcome: .won, score: 750,
+                                                       time: 210, moves: 52,
+                                                       met: (0..<3).map { $0 < stars }))
+            }
+        }
+        controller.restoreProgress(stats: stats, daily: daily,
+                                   collections: collections, achievements: achievements)
+
+        emit("collections-ko", CollectionsView(controller: controller))
+        if let detail = CollectionCatalog.collection(id: "game.klondike") {
+            emit("collection-detail-ko",
+                 CollectionDetailView(controller: controller,
+                                      collection: detail,
+                                      onBack: {}, onClose: {})
+                    .frame(width: 920, height: 720))
+        }
+
+        controller.settings.language = .en
+        emit("daily-en", DailyView(controller: controller))
+        emit("starclub-en", StarClubView(controller: controller))
+        emit("collections-en", CollectionsView(controller: controller))
+
+        // 진행 중 도전 배너.
+        controller.settings.language = .ko
+        controller.settings.table = "green"
+        controller.settings.back = "lattice"
+        controller.startDaily(kind: .freeCell, day: DailyClock.offset(today, by: 1))
+        emit("banner-ko", RootView(controller: controller)
+                .frame(width: Metrics.windowW, height: Metrics.windowH))
+
+        // 도전 결과 패널(별 3개 중 달성한 만큼 표시).
+        controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: 2))
+        clear(controller.game)
+        for (position, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
+            put(controller.game, .foundation, position,
+                Rank.allCases.map { card($0, suit) })
+        }
+        put(controller.game, .foundation, 3,
+            Rank.allCases.dropLast().map { card($0, .spades) })
+        put(controller.game, .tableau, 0, [card(.king, .spades)])
+        controller.bump()
+        controller.doubleTap(pile: PileID(.tableau, 0), index: 0)
+        emit("challenge-win-ko", RootView(controller: controller)
+                .frame(width: Metrics.windowW, height: Metrics.windowH))
+
+        controller.settings.language = .en
+        controller.newGame(kind: .klondike)
+        emit("klondike-en", RootView(controller: controller)
+                .frame(width: Metrics.windowW, height: Metrics.windowH))
+
+        print("PNG \(index - 1)장 → \(dir.path)")
+        return 0
+    }
+
+    static func bench() -> Int32 {
+        let temp = NSTemporaryDirectory() + "ms-solitaire-bench-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
+        setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
+        setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        defer {
+            unsetenv("MS_SOLITAIRE_DATA_DIR")
+            unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
+            try? FileManager.default.removeItem(atPath: temp)
+        }
+
+        let controller = GameController()
+        controller.newGame(kind: .spider)
+        let count = controller.game.piles.reduce(0) { $0 + $1.cards.count }
+
+        let layoutLoops = 200
+        var start = CACurrentMediaTime()
+        for _ in 0..<layoutLoops {
+            _ = BoardLayout.make(game: controller.game, kind: .spider)
+        }
+        let layoutMs = (CACurrentMediaTime() - start) * 1_000 / Double(layoutLoops)
+
+        // ImageRenderer는 같은 content를 캐시하므로, 매 회 새 렌더러와 미세하게 다른
+        // content를 만들어 실제 래스터화 비용을 측정한다.
+        func measure<V: View>(_ view: (Int) -> V, loops: Int) -> Double {
+            let warmup = ImageRenderer(content: view(-1))
+            warmup.scale = 1
+            _ = warmup.cgImage
+            let begin = CACurrentMediaTime()
+            for i in 0..<loops {
+                let renderer = ImageRenderer(content: view(i))
+                renderer.scale = 1
+                _ = renderer.cgImage
+            }
+            return (CACurrentMediaTime() - begin) * 1_000 / Double(loops)
+        }
+
+        let boardMs = measure({ i in
+            BoardView(controller: controller)
+                .frame(width: BoardLayout.designWidth, height: BoardLayout.designHeight)
+                .offset(x: CGFloat(i % 2) * 0.01)
+        }, loops: 20)
+        let rootMs = measure({ i in
+            RootView(controller: controller)
+                .frame(width: Metrics.windowW, height: Metrics.windowH)
+                .offset(x: CGFloat(i % 2) * 0.01)
+        }, loops: 10)
+
+        let snapshot = controller.game.snapshot()
+        let encodeLoops = 100
+        start = CACurrentMediaTime()
+        for _ in 0..<encodeLoops {
+            _ = try? JSONEncoder().encode(snapshot)
+        }
+        let encodeMs = (CACurrentMediaTime() - start) * 1_000 / Double(encodeLoops)
+
+        print(String(format: "BENCH spider %d장 · layout %.2f ms · board %.2f ms · root %.2f ms · encode %.2f ms",
+                     count, layoutMs, boardMs, rootMs, encodeMs))
+        return 0
+    }
+
+    private static func write<V: View>(view: V, to url: URL) {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.cgImage else {
+            print("렌더 실패: \(url.lastPathComponent)")
+            return
+        }
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        guard let data = bitmap.representation(using: .png, properties: [:]) else { return }
+        try? data.write(to: url)
+    }
+
+    static func run() -> Int32 {
+        let temp = NSTemporaryDirectory() + "ms-solitaire-selftest-\(UUID().uuidString)"
+        try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
+        setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
+        setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        defer {
+            unsetenv("MS_SOLITAIRE_DATA_DIR")
+            unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
+            try? FileManager.default.removeItem(atPath: temp)
+        }
+
+        print("MS-Solitaire — 자체 검사 시작")
+        checkLocalization()
+        checkSettings()
+        checkSound()
+        checkLayouts()
+        checkHitTest()
+        checkFactory()
+        checkKlondike()
+        checkFreeCell()
+        checkSpider()
+        checkPyramid()
+        checkTriPeaks()
+        checkUndo()
+        checkSaveRestore()
+        checkConfirmFlow()
+        checkWinFlow()
+        checkStatsModel()
+        checkChallenges()
+        checkStarClub()
+        checkAchievements()
+        checkDailyFlow()
+        checkDailyWin()
+        checkCollections()
+        checkCollectionFlow()
+        checkCollectionPersistence()
+        checkChallengePersistence()
+        checkAutoPlay()
+        checkRestart()
+        checkRender()
+
+        print("")
+        if failures.isEmpty {
+            print("검사 \(passed)/\(passed) 통과")
+            return 0
+        }
+        for line in failures { print("실패: \(line)") }
+        print("검사 \(passed)/\(passed + failed) 통과 · 실패 \(failed)")
+        return 1
+    }
+
+    // MARK: 도우미
+
+    private static func expect(_ condition: Bool, _ name: String, _ detail: String = "") {
+        if condition {
+            passed += 1
+            print("  · \(name)")
+        } else {
+            failed += 1
+            failures.append("\(name) \(detail)")
+            print("  × \(name) \(detail)")
+        }
+    }
+
+    private static func clear(_ game: BaseGame) {
+        for i in game.piles.indices {
+            game.piles[i].cards.removeAll()
+        }
+    }
+
+    private static func put(_ game: BaseGame, _ kind: PileKind, _ index: Int, _ cards: [Card]) {
+        game.setCards(PileID(kind, index), cards)
+    }
+
+    private static func card(_ rank: Rank, _ suit: Suit, up: Bool = true) -> Card {
+        Card(id: rank.rawValue * 4 + suit.rawValue, suit: suit, rank: rank, isFaceUp: up)
+    }
+
+    // MARK: 검사
+
+    private static func checkLocalization() {
+        let en = L10n.shared.table("en")
+        let ko = L10n.shared.table("ko")
+        expect(en.count > 100, "영어 문자열 로드", "\(en.count)개")
+        expect(ko.count > 100, "한국어 문자열 로드", "\(ko.count)개")
+        let enKeys = Set(en.keys)
+        let koKeys = Set(ko.keys)
+        expect(enKeys == koKeys, "en/ko 키 일치",
+               "en만 \(enKeys.subtracting(koKeys).sorted()) / ko만 \(koKeys.subtracting(enKeys).sorted())")
+
+        var missing: [String] = []
+        for key in en.keys where ko[key] == nil || ko[key]!.isEmpty {
+            missing.append(key)
+        }
+        expect(missing.isEmpty, "번역 누락 없음", missing.sorted().joined(separator: ","))
+
+        let controller = GameController()
+        controller.settings.language = .ko
+        expect(L10n.shared.code == "ko", "한국어 전환")
+        expect(L("action.new") == "새 게임", "한국어 문구", L("action.new"))
+        controller.settings.language = .en
+        expect(L10n.shared.code == "en", "영어 복귀")
+        expect(L("action.new") == "New Game", "영어 문구", L("action.new"))
+    }
+
+    private static func checkSettings() {
+        // v0.1.0 설정 파일(soundEnabled 키 없음)을 읽어도 기존 값이 살아 있어야 한다.
+        let legacy = #"{"table":"blue","back":"rays","language":"ko","klondikeDraw":3,"spiderSuits":2}"#
+        if let data = legacy.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            expect(decoded.table == "blue", "기존 설정 테이블 유지", decoded.table)
+            expect(decoded.back == "rays", "기존 설정 카드 뒷면 유지", decoded.back)
+            expect(decoded.language == .ko, "기존 설정 언어 유지", decoded.language.rawValue)
+            expect(decoded.klondikeDraw == 3 && decoded.spiderSuits == 2,
+                   "기존 설정 난이도 유지")
+            expect(decoded.soundEnabled, "효과음 기본 켜짐")
+        } else {
+            expect(false, "기존 설정 디코딩", legacy)
+        }
+
+        let controller = GameController()
+        controller.settings.soundEnabled = false
+        expect(!controller.settings.soundEnabled, "효과음 끄기")
+        controller.settings.soundEnabled = true
+        expect(controller.settings.soundEnabled, "효과음 켜기")
+    }
+
+    private static func checkSound() {
+        let effects: [SoundEffect] = [.select, .place, .draw, .deal, .undo,
+                                      .invalid, .hint, .win, .lose]
+        let available = effects.filter { SoundPlayer.shared.isAvailable($0) }
+        expect(available.count == effects.count, "효과음 9종 WAV 준비",
+               "\(available.count)/\(effects.count)")
+    }
+
+    private static func checkLayouts() {
+        for kind in GameKind.allCases {
+            let game = GameFactory.make(kind: kind, seed: 2026)
+            let layout = BoardLayout.make(game: game, kind: kind)
+            expect(!layout.cards.isEmpty, "\(kind.rawValue) 레이아웃 카드", "\(layout.cards.count)장")
+
+            let bounds = CGRect(x: 0, y: 0,
+                                width: BoardLayout.designWidth,
+                                height: BoardLayout.designHeight)
+            let outside = layout.cards.filter { !bounds.contains($0.rect.insetBy(dx: -0.5, dy: -0.5)) }
+            expect(outside.isEmpty, "\(kind.rawValue) 카드가 판 안에 있음",
+                   outside.prefix(2).map(\.pile.description).joined(separator: ","))
+
+            expect(layout.stockRect != .zero || kind == .freeCell, "\(kind.rawValue) 스톡 위치")
+
+            if kind == .pyramid {
+                let xs = layout.cards.map(\.rect)
+                let width = (xs.map(\.maxX).max() ?? 0) - (xs.map(\.minX).min() ?? 0)
+                expect(width >= 780, "피라미드 가로로 넓게 펼침", "\(Int(width))")
+                let bottom = layout.cards
+                    .filter { Pyramid.row(of: $0.pile.index) == 6 }
+                    .sorted { $0.pile.index < $1.pile.index }
+                let separated = zip(bottom, bottom.dropFirst())
+                    .allSatisfy { $0.rect.maxX <= $1.rect.minX + 0.5 }
+                expect(separated, "피라미드 아래 행 카드가 서로 겹치지 않음")
+            }
+
+            let expected: Int
+            switch kind {
+            case .klondike: expected = 28
+            case .freeCell: expected = 52
+            case .spider: expected = 54
+            case .pyramid: expected = 28
+            case .triPeaks: expected = 29 // 28 + 웨이스트 1장
+            }
+            expect(layout.cards.count == expected, "\(kind.rawValue) 표시 카드 수",
+                   "\(layout.cards.count) / \(expected)")
+        }
+    }
+
+    private static func checkHitTest() {
+        let game = GameFactory.make(kind: .klondike, seed: 42)
+        let layout = BoardLayout.make(game: game, kind: .klondike)
+        let top = game.pile(PileID(.tableau, 6)).last!
+        let spot = layout.spot(at: CGPoint(x: layout.cards.last!.rect.midX,
+                                           y: layout.cards.last!.rect.midY))
+        expect(spot?.card.id == top.id, "히트테스트 최상단 카드")
+        expect(layout.pile(at: layout.stockRect.origin) == nil ||
+               layout.pile(at: layout.stockRect.origin) == PileID(.stock, 0),
+               "스톡 히트")
+    }
+
+    private static func checkFactory() {
+        let counts: [GameKind: Int] = [
+            .klondike: 52, .freeCell: 52, .spider: 104, .pyramid: 52, .triPeaks: 52,
+        ]
+        for kind in GameKind.allCases {
+            let game = GameFactory.make(kind: kind, seed: 7)
+            let total = game.piles.reduce(0) { $0 + $1.cards.count }
+            expect(total == counts[kind], "\(kind.rawValue) 카드 \(counts[kind]!)장", "\(total)")
+        }
+    }
+
+    private static func checkKlondike() {
+        let controller = GameController()
+        controller.newGame(kind: .klondike)
+        let stock = PileID(.stock, 0)
+        let waste = PileID(.waste, 0)
+        controller.tapStock()
+        expect(controller.game.pile(stock).count == 23, "클론다이크 스톡 1장 넘김",
+               "\(controller.game.pile(stock).count)")
+        expect(controller.game.pile(waste).count == 1, "클론다이크 웨이스트 1장")
+
+        clear(controller.game)
+        put(controller.game, .tableau, 0, [card(.seven, .hearts)])
+        put(controller.game, .tableau, 1, [card(.eight, .spades)])
+        controller.bump()
+        controller.tap(pile: PileID(.tableau, 0), index: 0)
+        controller.tap(pile: PileID(.tableau, 1), index: 1)
+        expect(controller.game.pile(PileID(.tableau, 1)).count == 2, "클론다이크 7♥ → 8♠")
+        expect(controller.canUndo, "클론다이크 실행 취소 가능")
+        controller.undo()
+        expect(controller.game.pile(PileID(.tableau, 1)).count == 1, "클론다이크 실행 취소 복원")
+    }
+
+    private static func checkFreeCell() {
+        let controller = GameController()
+        controller.newGame(kind: .freeCell)
+        clear(controller.game)
+        put(controller.game, .tableau, 0,
+            [card(.nine, .spades), card(.eight, .hearts), card(.seven, .clubs)])
+        put(controller.game, .tableau, 1, [card(.ten, .diamonds)])
+        for i in 2..<8 { put(controller.game, .tableau, i, [card(.ace, .spades)]) }
+        controller.bump()
+        controller.tap(pile: PileID(.tableau, 0), index: 0)
+        controller.tap(pile: PileID(.tableau, 1), index: 0)
+        expect(controller.game.pile(PileID(.tableau, 1)).count == 4, "프리셀 슈퍼무브 3장")
+    }
+
+    private static func checkSpider() {
+        let controller = GameController()
+        controller.newGame(kind: .spider)
+        let stock = PileID(.stock, 0)
+        let before = controller.game.pile(stock).count
+        controller.tapStock()
+        expect(controller.game.pile(stock).count == before - 10, "스파이더 스톡 10장 배분")
+        controller.undo()
+        expect(controller.game.pile(stock).count == before, "스파이더 스톡 되돌리기")
+    }
+
+    private static func checkPyramid() {
+        let controller = GameController()
+        controller.newGame(kind: .pyramid)
+        clear(controller.game)
+        put(controller.game, .pyramid, 0, [card(.ace, .diamonds)])
+        put(controller.game, .pyramid, 21, [card(.six, .hearts)])
+        put(controller.game, .pyramid, 22, [card(.seven, .spades)])
+        controller.bump()
+        controller.tap(pile: PileID(.pyramid, 21), index: 0)
+        controller.tap(pile: PileID(.pyramid, 22), index: 0)
+        expect(controller.game.pile(PileID(.pyramid, 21)).isEmpty, "피라미드 6+7 제거")
+        expect(controller.score == 30, "피라미드 점수 30", "\(controller.score)")
+    }
+
+    private static func checkTriPeaks() {
+        let controller = GameController()
+        controller.newGame(kind: .triPeaks)
+        clear(controller.game)
+        put(controller.game, .peak, 18, [card(.six, .spades)])
+        put(controller.game, .peak, 20, [card(.two, .hearts)])
+        put(controller.game, .waste, 0, [card(.five, .diamonds)])
+        controller.bump()
+        controller.tap(pile: PileID(.peak, 18), index: 0)
+        expect(controller.game.pile(PileID(.peak, 18)).isEmpty, "트라이픽스 6 제거")
+        expect(controller.score == 1, "트라이픽스 연속 점수 1", "\(controller.score)")
+    }
+
+    private static func checkUndo() {
+        let controller = GameController()
+        controller.newGame(kind: .klondike)
+        let stock = PileID(.stock, 0)
+        let before = controller.game.pile(stock).count
+        controller.tapStock()
+        controller.undo()
+        controller.undo()
+        expect(controller.game.pile(stock).count == before, "실행 취소 후 원상 복구")
+        expect(!controller.canUndo, "더 취소할 것이 없음")
+    }
+
+    private static func checkSaveRestore() {
+        let controller = GameController()
+        controller.newGame(kind: .freeCell)
+        clear(controller.game)
+        put(controller.game, .tableau, 0, [card(.ten, .clubs), card(.nine, .spades)])
+        put(controller.game, .tableau, 1, [card(.ten, .diamonds)])
+        controller.bump()
+        controller.tap(pile: PileID(.tableau, 0), index: 1)
+        controller.tap(pile: PileID(.tableau, 1), index: 0)
+        controller.saveNow()
+
+        let restored = GameController()
+        expect(restored.kind == .freeCell, "저장된 게임 종류 복원", restored.kind.rawValue)
+        expect(restored.game.pile(PileID(.tableau, 1)).count == 2, "저장된 판 복원",
+               "\(restored.game.pile(PileID(.tableau, 1)).count)")
+    }
+
+    private static func checkConfirmFlow() {
+        let controller = GameController()
+        controller.newGame(kind: .klondike)
+        controller.tapStock()
+        expect(controller.hasProgress, "진행 중 판 인식")
+        controller.requestNewGame(kind: .pyramid)
+        expect(controller.showNewConfirm, "새 게임 확인 요청")
+        expect(controller.pendingNewKind == .pyramid, "전환할 게임 기억")
+        controller.cancelPendingNewGame()
+        expect(controller.kind == .klondike, "취소하면 판 유지")
+        controller.requestNewGame()
+        expect(controller.showNewConfirm, "새 게임 확인(같은 게임)")
+        controller.confirmPendingNewGame()
+        expect(controller.kind == .klondike && !controller.showNewConfirm, "확인 후 새 판")
+    }
+
+    private static func checkWinFlow() {
+        let controller = GameController()
+        controller.newGame(kind: .klondike)
+        clear(controller.game)
+
+        // 세 파운데이션은 완성, 마지막 파운데이션은 Q까지. 남은 K 하나만 올리면 승리.
+        for (index, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
+            put(controller.game, .foundation, index, Rank.allCases.map { card($0, suit) })
+        }
+        put(controller.game, .foundation, 3,
+            Rank.allCases.dropLast().map { card($0, .spades) })
+        put(controller.game, .tableau, 0, [card(.king, .spades)])
+        controller.bump()
+
+        let before = controller.stats.stat(.klondike)
+        controller.doubleTap(pile: PileID(.tableau, 0), index: 0)
+        expect(controller.game.status == .won, "클론다이크 승리 판정")
+        expect(controller.showWin, "승리 패널 표시")
+        expect(controller.stats.stat(.klondike).won == before.won + 1, "승리 전적 기록")
+    }
+
+    private static func checkStatsModel() {
+        var stats = Stats()
+        stats.recordWin(.klondike, score: 1200, time: 140)
+        stats.recordWin(.klondike, score: 900, time: 200)
+        stats.recordLoss(.spider)
+        expect(stats.stat(.klondike).played == 2, "전적 판 수")
+        expect(stats.stat(.klondike).won == 2, "전적 승리 수")
+        expect(stats.stat(.klondike).bestScore == 1200, "최고 점수")
+        expect(stats.stat(.klondike).bestTime == 140, "최단 시간")
+        expect(stats.stat(.spider).played == 1 && stats.stat(.spider).won == 0, "패배 기록")
+        expect(abs(stats.stat(.klondike).winRate - 1.0) < 0.001, "승률")
+    }
+
+    // MARK: v0.3 도전·별 클럽
+
+    private static func result(stars: Int, outcome: DailyOutcome = .won) -> DailyResult {
+        DailyResult(outcome: outcome, score: 800, time: 120, moves: 50,
+                    met: (0..<3).map { $0 < stars })
+    }
+
+    private static func checkChallenges() {
+        let dayA = "2026-03-15"
+        let dayB = "2026-03-16"
+        let klondikeA = DailyChallenge.make(day: dayA, kind: .klondike)
+
+        expect(klondikeA == DailyChallenge.make(day: dayA, kind: .klondike),
+               "일일 도전 고정 시드")
+        expect(klondikeA.seed != DailyChallenge.make(day: dayB, kind: .klondike).seed,
+               "날짜마다 다른 시드")
+        expect(klondikeA.seed != DailyChallenge.make(day: dayA, kind: .spider).seed,
+               "게임마다 다른 시드")
+        expect(klondikeA.options.klondikeDraw == 1,
+               "일일 클론다이크 1장", "\(klondikeA.options.klondikeDraw)")
+        expect(DailyChallenge.make(day: dayA, kind: .spider).options.spiderSuits == 1,
+               "일일 스파이더 1무늬")
+        expect(klondikeA.goals.count == 3 && klondikeA.goals.first == .win,
+               "목표 3개·첫 목표 승리")
+
+        expect(DailyClock.offset(dayA, by: 1) == dayB, "날짜 +1", DailyClock.offset(dayA, by: 1))
+        expect(DailyClock.offset("2026-03-01", by: -1) == "2026-02-28",
+               "날짜 -1", DailyClock.offset("2026-03-01", by: -1))
+        let recent = DailyClock.recentDays(endingOn: dayA, count: 7)
+        expect(recent.count == 7 && recent.last == dayA, "최근 7일 달력")
+        expect(DailyClock.dayOrdinal(dayB) == DailyClock.dayOrdinal(dayA) + 1, "날짜 순번")
+
+        let game = GameFactory.make(kind: .pyramid, seed: 99)
+        expect(!DailyGoal.win.isMet(game: game, elapsed: 10, usedUndo: false, usedHint: false),
+               "승리 목표 미달")
+        expect(DailyGoal.score(0).isMet(game: game, elapsed: 10, usedUndo: false, usedHint: false),
+               "점수 목표 달성")
+        expect(DailyGoal.moves(0).isMet(game: game, elapsed: 10, usedUndo: false, usedHint: false),
+               "이동 목표 달성")
+        expect(!DailyGoal.time(10).isMet(game: game, elapsed: 11, usedUndo: false, usedHint: false),
+               "시간 목표 초과")
+        expect(DailyGoal.noUndo.isMet(game: game, elapsed: 10, usedUndo: false, usedHint: false)
+               && !DailyGoal.noUndo.isMet(game: game, elapsed: 10, usedUndo: true, usedHint: false),
+               "실행 취소 목표")
+        expect(DailyGoal.noHint.isMet(game: game, elapsed: 10, usedUndo: false, usedHint: false)
+               && !DailyGoal.noHint.isMet(game: game, elapsed: 10, usedUndo: false, usedHint: true),
+               "힌트 목표")
+
+        var state = DailyState()
+        for offset in 0..<3 {
+            let day = DailyClock.offset(dayA, by: offset)
+            state.recordDaily(day: day, kind: .klondike, result: result(stars: 2))
+        }
+        expect(state.dailyResult(day: dayA, kind: .klondike)?.stars == 2, "별 계산")
+        expect(state.currentStreak(kind: .klondike, endingOn: "2026-03-17") == 3, "3일 연속")
+        expect(state.displayStreak(kind: .klondike, today: "2026-03-18") == 3,
+               "어제까지 연속 유지")
+        expect(state.displayStreak(kind: .klondike, today: "2026-03-19") == 0,
+               "이틀 지나면 연속 종료")
+        expect(state.bestStreak(kind: .klondike) == 3, "최고 연속")
+        expect(state.totalStars == 6, "누적 별", "\(state.totalStars)")
+        expect(state.recent(kind: .klondike, days: 7, endingOn: "2026-03-17").count == 7,
+               "게임별 최근 7일")
+
+        var kinds: Set<GameKind> = []
+        var titles: Set<String> = []
+        var draws: Set<Int> = []
+        var suits: Set<Int> = []
+        var goalCountOK = true
+        var rulesLocalized = true
+        for offset in 0..<10 {
+            let day = DailyClock.offset("2026-04-01", by: offset)
+            let event = DailyEvent.make(day: day)
+            if offset < 5 {
+                kinds.insert(event.kind)
+                titles.insert(event.titleKey)
+            }
+            if event.kind == .klondike { draws.insert(event.options.klondikeDraw) }
+            if event.kind == .spider { suits.insert(event.options.spiderSuits) }
+            goalCountOK = goalCountOK && event.goals.count == 3
+            rulesLocalized = rulesLocalized
+                && L(event.ruleKey) != event.ruleKey
+                && L(event.titleKey) != event.titleKey
+        }
+        expect(kinds.count == 5, "5일간 이벤트 게임 순환", "\(kinds.count)")
+        expect(titles.count == 5, "이벤트 제목 순환")
+        expect(draws == [1, 3], "이벤트 클론다이크 1/3장 순환", "\(draws)")
+        expect(!suits.isEmpty && suits.isSubset(of: [1, 2, 4]),
+               "이벤트 스파이더 무늬", "\(suits)")
+        expect(goalCountOK, "이벤트 목표 3개")
+        expect(rulesLocalized, "이벤트 문구 번역")
+    }
+
+    private static func checkStarClub() {
+        expect(StarClub.threshold(1) == 0, "레벨 1 별 0")
+        expect(StarClub.threshold(2) == 3, "레벨 2 별 3")
+        expect(StarClub.threshold(3) == 9, "레벨 3 별 9")
+        expect(StarClub.threshold(20) == 570, "레벨 20 별 570", "\(StarClub.threshold(20))")
+
+        expect(StarClub.level(for: 0) == 1, "별 0 → 레벨 1")
+        expect(StarClub.level(for: 2) == 1, "별 2 → 레벨 1")
+        expect(StarClub.level(for: 3) == 2, "별 3 → 레벨 2")
+        expect(StarClub.level(for: 8) == 2, "별 8 → 레벨 2")
+        expect(StarClub.level(for: 9) == 3, "별 9 → 레벨 3")
+        expect(StarClub.level(for: 570) == 20, "별 570 → 레벨 20")
+        expect(StarClub.level(for: 9_999) == 20, "최고 레벨 상한")
+        expect(StarClub.starsToNext(0) == 3 && StarClub.starsToNext(3) == 6,
+               "다음 레벨까지 별")
+        expect(StarClub.starsToNext(570) == 0, "최고 레벨 다음 없음")
+        expect(StarClub.levelSpan(2) == 6, "레벨 폭")
+        expect(abs(StarClub.progress(6) - 0.5) < 0.001, "레벨 진행률", "\(StarClub.progress(6))")
+        expect(StarClub.progress(570) == 1, "최고 레벨 진행률")
+
+        expect(StarClub.rewards.map(\.level) == [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20],
+               "보상 트랙 순서")
+        expect(StarClub.rewards.allSatisfy { L($0.titleKey) != $0.titleKey }, "보상 이름 번역")
+        expect(StarClub.rewards.allSatisfy { L($0.detailKey) != $0.detailKey }, "보상 종류 번역")
+
+        expect(StarClub.requiredLevel(forTable: "green") == 1, "기본 탁자 레벨 1")
+        expect(StarClub.requiredLevel(forTable: "wine") == 2, "와인 탁자 레벨 2")
+        expect(StarClub.requiredLevel(forTable: "ocean") == 4, "바다 탁자 레벨 4")
+        expect(StarClub.requiredLevel(forTable: "plum") == 6, "자두 탁자 레벨 6")
+        expect(StarClub.requiredLevel(forBack: "lattice") == 1, "기본 뒷면 레벨 1")
+        expect(StarClub.requiredLevel(forBack: "chevron") == 3, "갈매기 뒷면 레벨 3")
+        expect(StarClub.requiredLevel(forBack: "stars") == 5, "별 뒷면 레벨 5")
+        expect(StarClub.requiredLevel(forBack: "waves") == 7, "물결 뒷면 레벨 7")
+        expect(tableKeys.allSatisfy { StarClub.requiredLevel(forTable: $0) <= StarClub.maxLevel },
+               "모든 탁자 해금 가능")
+        expect(backKeys.allSatisfy { StarClub.requiredLevel(forBack: $0) <= StarClub.maxLevel },
+               "모든 뒷면 해금 가능")
+
+        expect(StarClub.titleKey(for: 1) == "club.badge.rookie", "레벨 1 칭호")
+        expect(StarClub.titleKey(for: 8) == "club.badge.bronze", "레벨 8 칭호")
+        expect(StarClub.titleKey(for: 20) == "club.badge.legend", "레벨 20 칭호")
+        expect(StarClub.nextReward(after: 0)?.level == 2, "다음 보상 계산")
+        expect(StarClub.nextReward(after: 570) == nil, "최고 레벨 다음 보상 없음")
+    }
+
+    private static func checkAchievements() {
+        var stats = Stats()
+        for _ in 0..<10 { stats.recordWin(.klondike, score: 1_000, time: 90) }
+        for _ in 0..<3 { stats.recordWin(.spider, score: 600, time: 200) }
+        stats.recordLoss(.pyramid)
+
+        var daily = DailyState()
+        daily.recordDaily(day: "2026-05-01", kind: .klondike, result: result(stars: 3))
+        daily.recordDaily(day: "2026-05-02", kind: .klondike, result: result(stars: 2))
+        for offset in 0..<5 {
+            let day = DailyClock.offset("2026-05-01", by: offset)
+            daily.recordEvent(day: day, result: result(stars: 2))
+        }
+
+        var achievements = AchievementState()
+        achievements.cleanWins = 10
+
+        let statuses = AchievementCatalog.statuses(stats: stats, daily: daily,
+                                                   achievements: achievements)
+        expect(statuses.count == AchievementID.allCases.count, "배지 18종",
+               "\(statuses.count)")
+        expect(statuses.allSatisfy {
+            L($0.titleKey) != $0.titleKey && L($0.detailKey) != $0.detailKey
+        }, "배지 문구 번역")
+
+        func status(_ id: AchievementID) -> AchievementStatus? {
+            statuses.first { $0.id == id.rawValue }
+        }
+
+        expect(status(.wins10)?.unlocked == true, "10승 배지")
+        expect(status(.wins50)?.unlocked == false, "50승 배지 잠금")
+        expect(status(.winKlondike)?.unlocked == true, "클론다이크 배지")
+        expect(status(.winAll)?.progress == 2, "다섯 게임 배지 진행",
+               "\(status(.winAll)?.progress ?? -1)")
+        expect(status(.winSpider)?.progress == 3, "게임별 승리 진행")
+        expect(status(.dailyFirst)?.progress == 2, "일일 배지 진행")
+        expect(status(.dailyStreak3)?.progress == 2, "연속 배지 진행")
+        expect(status(.eventBadge5)?.unlocked == true, "이벤트 배지")
+        expect(status(.clean10)?.unlocked == true, "무취소 배지")
+        expect(status(.speed2Min)?.unlocked == true, "2분 배지")
+        expect(status(.winAll)?.fraction == 0.4, "배지 진행률",
+               "\(status(.winAll)?.fraction ?? -1)")
+
+        let empty = AchievementCatalog.statuses(stats: Stats(), daily: DailyState(),
+                                                achievements: AchievementState())
+        expect(empty.allSatisfy { !$0.unlocked }, "초기 배지 모두 잠금")
+    }
+
+    private static func checkDailyFlow() {
+        let controller = GameController()
+        let day = "2031-05-20"
+        let eventDay = "2031-05-21"
+
+        controller.startDaily(kind: .klondike, day: day)
+        expect(controller.activeChallenge?.mode == .daily, "일일 도전 시작")
+        expect(controller.activeChallenge?.ranked == true, "첫 도전은 순위전")
+        expect(controller.game.seed == DailyChallenge.make(day: day, kind: .klondike).seed,
+               "고정 시드로 시작")
+        expect(controller.game.options == DailyChallenge.make(day: day, kind: .klondike).options,
+               "도전 옵션 적용")
+
+        controller.startDaily(kind: .klondike, day: day)
+        expect(controller.activeChallenge != nil, "진행 중 도전 유지")
+
+        controller.newGame(kind: .klondike)
+        expect(controller.dailyState.dailyResult(day: day, kind: .klondike)?.outcome == .abandoned,
+               "새 게임은 기권 처리")
+        expect(controller.activeChallenge == nil, "기권 후 도전 해제")
+        expect(controller.dailyState.dailyResult(day: day, kind: .klondike)?.stars == 0,
+               "기권은 별 없음")
+
+        controller.startDaily(kind: .klondike, day: day)
+        expect(controller.activeChallenge?.ranked == false, "재도전은 연습")
+        controller.newGame(kind: .klondike)
+        expect(controller.dailyState.dailyResult(day: day, kind: .klondike)?.outcome == .abandoned,
+               "연습은 기록을 덮지 않음")
+
+        controller.startEvent(day: eventDay)
+        expect(controller.activeChallenge?.mode == .event, "이벤트 시작")
+        expect(controller.activeChallenge?.ranked == true, "첫 이벤트는 순위전")
+        expect(controller.game.options == DailyEvent.make(day: eventDay).options,
+               "이벤트 옵션 적용")
+        controller.newGame(kind: .klondike)
+        expect(controller.dailyState.eventResult(day: eventDay)?.outcome == .abandoned,
+               "이벤트 기권 기록")
+
+        expect(controller.totalStars == 0, "기권만으로는 별 없음")
+        expect(controller.starLevel == 1, "별 0은 레벨 1")
+        expect(controller.availableTableKeys == ["green", "blue", "dark"],
+               "레벨 1 탁자 3종", "\(controller.availableTableKeys)")
+        expect(controller.availableBackKeys == ["lattice", "rays", "dots"],
+               "레벨 1 뒷면 3종", "\(controller.availableBackKeys)")
+        expect(controller.dailyStarsPossible == 18, "하루 최대 별 18")
+    }
+
+    private static func checkDailyWin() {
+        let controller = GameController()
+        let day = "2033-02-10"
+        let kind = GameKind.klondike
+
+        controller.startDaily(kind: kind, day: day)
+        clear(controller.game)
+        for (index, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
+            put(controller.game, .foundation, index, Rank.allCases.map { card($0, suit) })
+        }
+        put(controller.game, .foundation, 3,
+            Rank.allCases.dropLast().map { card($0, .spades) })
+        put(controller.game, .tableau, 0, [card(.king, .spades)])
+        controller.bump()
+
+        controller.doubleTap(pile: PileID(.tableau, 0), index: 0)
+        expect(controller.game.status == .won, "도전 승리 판정")
+
+        let result = controller.dailyState.dailyResult(day: day, kind: kind)
+        expect(result?.outcome == .won, "도전 결과 기록")
+        expect(result?.met.first == true, "도전 승리 목표 달성")
+        expect(result?.stars == (result?.met.filter { $0 }.count ?? -1), "도전 별 계산")
+        expect(controller.lastChallengeSummary != nil, "도전 결과 요약 생성")
+        expect(controller.activeChallenge == nil, "도전 종료")
+        expect(controller.totalStars == (result?.stars ?? -1), "별 클럽 별 반영",
+               "\(controller.totalStars) / \(result?.stars ?? -1)")
+        expect(controller.achievementStatus(id: "daily.first")?.unlocked == true,
+               "일일 배지 획득")
+        expect(controller.achievementStatus(id: "daily.win")?.unlocked == true,
+               "일일 승리 배지 획득")
+
+        controller.returnToChallengeList()
+        expect(controller.showDaily, "일일 결과에서 목록으로 복귀")
+        expect(!controller.showWin, "일일 결과 패널 닫힘")
+    }
+
+    // MARK: v0.4 자동 이동·자동 클리어
+
+    private static func checkAutoPlay() {
+        let legacy = #"{"table":"green","back":"lattice"}"#
+        let decoded = try? JSONDecoder().decode(AppSettings.self,
+                                                from: Data(legacy.utf8))
+        expect(decoded?.autoMoveEnabled == true, "기존 설정 자동 이동 기본 켜짐")
+        expect(decoded?.autoFinishEnabled == true, "기존 설정 자동 클리어 기본 켜짐")
+
+        var custom = AppSettings()
+        custom.autoMoveEnabled = false
+        custom.autoFinishEnabled = false
+        if let data = try? JSONEncoder().encode(custom),
+           let back = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            expect(!back.autoMoveEnabled && !back.autoFinishEnabled,
+                   "자동 기능 설정 저장·복원")
+        } else {
+            expect(false, "자동 기능 설정 인코딩")
+        }
+
+        // 2는 안전한 카드라 파운데이션으로 자동 이동한다.
+        let mover = GameController()
+        mover.newGame(kind: .freeCell)
+        clear(mover.game)
+        put(mover.game, .foundation, 0, [card(.ace, .spades)])
+        put(mover.game, .tableau, 0, [card(.king, .spades)])
+        put(mover.game, .tableau, 1, [card(.queen, .hearts)])
+        put(mover.game, .tableau, 2, [card(.two, .spades)])
+        mover.bump()
+        mover.autoMoveSafeCards()
+        expect(mover.game.topCard(PileID(.foundation, 0))?.rank == .two,
+               "2는 자동으로 파운데이션")
+        expect(mover.game.pile(PileID(.tableau, 2)).isEmpty,
+               "자동 이동 후 원래 열 비움")
+
+        // 5는 반대색 파운데이션이 4에 못 미치면 올리지 않는다.
+        let cautious = GameController()
+        cautious.newGame(kind: .klondike)
+        clear(cautious.game)
+        put(cautious.game, .foundation, 0,
+            Rank.allCases.prefix(4).map { card($0, .hearts) })
+        put(cautious.game, .waste, 0, [card(.five, .hearts)])
+        cautious.bump()
+        cautious.autoMoveSafeCards()
+        expect(cautious.game.topCard(PileID(.waste, 0))?.rank == .five,
+               "안전하지 않은 5는 그대로")
+        put(cautious.game, .foundation, 1,
+            Rank.allCases.prefix(4).map { card($0, .clubs) })
+        cautious.autoMoveSafeCards()
+        expect(cautious.game.topCard(PileID(.waste, 0))?.rank == .five,
+               "반대색 한쪽만 4면 아직 대기")
+        put(cautious.game, .foundation, 2,
+            Rank.allCases.prefix(4).map { card($0, .spades) })
+        cautious.autoMoveSafeCards()
+        expect(cautious.game.topCard(PileID(.foundation, 0))?.rank == .five,
+               "반대색이 4가 되면 5 자동 이동")
+
+        // 파운데이션 이동만으로 이기는 판은 자동 클리어.
+        let closer = GameController()
+        closer.newGame(kind: .freeCell)
+        clear(closer.game)
+        for (index, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
+            put(closer.game, .foundation, index, Rank.allCases.map { card($0, suit) })
+        }
+        put(closer.game, .foundation, 3,
+            Rank.allCases.dropLast().map { card($0, .spades) })
+        put(closer.game, .tableau, 0, [card(.king, .spades)])
+        closer.bump()
+        expect(closer.game.status == .playing, "자동 클리어 전 진행 중")
+        closer.autoFinishIfPossible()
+        expect(closer.game.status == .won, "이길 수 있는 판 자동 클리어")
+        expect(closer.game.topCard(PileID(.foundation, 3))?.rank == .king,
+               "자동 클리어가 마지막 카드까지 올림")
+    }
+
+    private static func checkRestart() {
+        let controller = GameController()
+        controller.newGame(kind: .klondike)
+        let seed = controller.game.seed
+        clear(controller.game)
+        put(controller.game, .tableau, 0, [card(.king, .spades)])
+        put(controller.game, .tableau, 1, [card(.queen, .hearts)])
+        controller.bump()
+        controller.tap(pile: PileID(.tableau, 1), index: 0)
+        controller.tap(pile: PileID(.tableau, 0), index: 0)
+        expect(controller.moves == 1, "다시 시작 전 이동 1회", "\(controller.moves)")
+        expect(controller.hasProgress, "다시 시작 전 진행 있음")
+
+        controller.requestRestart()
+        expect(controller.showRestartConfirm, "진행 중이면 다시 시작 확인")
+        controller.confirmRestart()
+        expect(!controller.showRestartConfirm, "다시 시작 확인 닫힘")
+        expect(controller.game.seed == seed, "같은 판 시드로 다시 시작")
+        expect(controller.moves == 0 && controller.score == 0, "이동·점수 초기화")
+        expect(controller.elapsed == 0, "시간 초기화")
+        expect(controller.kind == .klondike, "게임 종류 유지")
+
+        controller.newGame(kind: .klondike)
+        let fresh = controller.game.seed
+        controller.requestRestart()
+        expect(!controller.showRestartConfirm, "진행 없으면 바로 다시 시작")
+        expect(controller.game.seed == fresh, "진행 없어도 같은 시드")
+
+        // 컬렉션 도전은 같은 도전을 다시 연다.
+        controller.startCollectionChallenge(id: "game.freeCell#0")
+        let challengeSeed = controller.game.seed
+        controller.startCollectionChallenge(id: "game.freeCell#0")
+        expect(controller.activeChallenge?.id == "game.freeCell#0", "컬렉션 도전 유지")
+        controller.restartDeal()
+        expect(controller.activeChallenge?.id == "game.freeCell#0",
+               "다시 시작해도 같은 컬렉션 도전")
+        expect(controller.game.seed == challengeSeed, "컬렉션 도전 시드 유지")
+        controller.newGame(kind: .klondike)
+    }
+
+    // MARK: v0.4 컬렉션
+
+    private static func scoreGoal(_ challenge: CollectionChallengeDef) -> Int {
+        if case .score(let value) = challenge.goals[1] { return value }
+        return 0
+    }
+
+    private static func checkCollections() {
+        let all = CollectionCatalog.all
+        expect(all.count == 13, "컬렉션 13개", "\(all.count)")
+        expect(CollectionCatalog.gameCollections.count == 5, "게임 컬렉션 5개")
+        expect(CollectionCatalog.mixedCollections.count == 8, "혼합 컬렉션 8개")
+        expect(CollectionCatalog.gameCollections.allSatisfy { $0.challenges.count == 8 },
+               "게임 컬렉션 도전 8개")
+        expect(CollectionCatalog.mixedCollections.allSatisfy { $0.challenges.count == 5 },
+               "혼합 컬렉션 도전 5개")
+        expect(Set(all.map(\.id)).count == all.count, "컬렉션 id 고유")
+
+        let challengeIDs = all.flatMap { $0.challenges.map(\.id) }
+        expect(challengeIDs.count == 80, "도전 80개", "\(challengeIDs.count)")
+        expect(Set(challengeIDs).count == challengeIDs.count, "도전 id 고유")
+
+        guard let klondike = CollectionCatalog.collection(id: "game.klondike") else {
+            expect(false, "클론다이크 컬렉션 조회")
+            return
+        }
+        expect(klondike.challenges.allSatisfy { $0.goals.count == 3 && $0.goals.first == .win },
+               "도전 목표 3개·첫 목표 승리")
+        expect(klondike.challenges[0].options.klondikeDraw == 1
+               && klondike.challenges[1].options.klondikeDraw == 3,
+               "도전마다 1/3장 교대")
+        expect(klondike.starTarget == 24 && klondike.crownTarget == 8,
+               "게임 컬렉션 목표 24별·8왕관",
+               "\(klondike.starTarget)/\(klondike.crownTarget)")
+        expect(scoreGoal(klondike.challenges[6]) > scoreGoal(klondike.challenges[0]),
+               "도전이 갈수록 어려워짐",
+               "\(scoreGoal(klondike.challenges[6])) vs \(scoreGoal(klondike.challenges[0]))")
+
+        if let spider = CollectionCatalog.collection(id: "game.spider") {
+            let suits = Set(spider.challenges.map(\.options.spiderSuits))
+            expect(suits == [1, 2, 4], "스파이더 컬렉션 1·2·4무늬", "\(suits.sorted())")
+            expect(spider.challenges.allSatisfy { $0.kind == .spider }, "스파이더 도전은 스파이더")
+        } else {
+            expect(false, "스파이더 컬렉션 조회")
+        }
+
+        if let classic = CollectionCatalog.collection(id: "mixed.classic") {
+            let kinds = Set(classic.challenges.map(\.kind))
+            expect(kinds.count == 5, "혼합 컬렉션은 5게임", "\(kinds.count)")
+        } else {
+            expect(false, "클래식 컬렉션 조회")
+        }
+
+        if let first = CollectionCatalog.challenge(id: "game.klondike#3") {
+            expect(first.challenge == klondike.challenges[3], "도전 정의 고정")
+            expect(first.collection.id == "game.klondike", "도전으로 컬렉션 조회")
+        } else {
+            expect(false, "도전 id 조회")
+        }
+        expect(CollectionCatalog.challenge(id: "nope#0") == nil, "없는 도전은 nil")
+        expect(CollectionCatalog.collection(id: "nope") == nil, "없는 컬렉션은 nil")
+
+        expect(all.allSatisfy { L($0.titleKey) != $0.titleKey }, "컬렉션 이름 번역")
+        expect(all.allSatisfy { L($0.subtitleKey) != $0.subtitleKey }, "컬렉션 설명 번역")
+        expect(all.allSatisfy { collection in
+            collection.challenges.allSatisfy {
+                L($0.difficultyKey) != $0.difficultyKey
+                    && L($0.ruleKey) != $0.ruleKey
+                    && $0.goals.allSatisfy { !$0.label.isEmpty && !$0.shortLabel.isEmpty }
+            }
+        }, "도전 문구 번역")
+
+        expect(CollectionCatalog.collection(id: "mixed.easy")?.unlockLevel == 1,
+               "이지는 레벨 1")
+        expect(CollectionCatalog.collection(id: "mixed.xbox20")?.unlockLevel == 8,
+               "Xbox 20주년은 레벨 8")
+
+        var state = CollectionState()
+        state.record(challengeID: "game.klondike#0", result: result(stars: 3))
+        state.record(challengeID: "game.klondike#1", result: result(stars: 1))
+        let progress = state.progress(for: klondike)
+        expect(progress.stars == 4 && progress.crowns == 2 && progress.cleared == 2,
+               "컬렉션 진행도 계산",
+               "\(progress.stars)별 \(progress.crowns)왕관 \(progress.cleared)완료")
+        expect(abs(progress.xp - 0.25) < 0.001, "컬렉션 XP", "\(progress.xp)")
+        expect(state.totalStars == 4 && state.totalCrowns == 2, "컬렉션 누적 별·왕관")
+
+        state.record(challengeID: "game.klondike#0", result: result(stars: 1))
+        expect(state.result(challengeID: "game.klondike#0")?.stars == 3,
+               "낮은 기록은 덮지 않음")
+
+        let better = DailyResult(outcome: .won, score: 5_000, time: 10, moves: 5,
+                                 met: [true, true, true])
+        state.record(challengeID: "game.klondike#0", result: better)
+        expect(state.result(challengeID: "game.klondike#0")?.score == 5_000,
+               "같은 별이면 높은 점수 유지")
+
+        let empty = CollectionState().progress(for: klondike)
+        expect(empty.stars == 0 && empty.crowns == 0 && empty.xp == 0, "빈 컬렉션 0%")
+    }
+
+    private static func checkCollectionFlow() {
+        let controller = GameController()
+        let id = "game.klondike#0"
+        guard let entry = CollectionCatalog.challenge(id: id) else {
+            expect(false, "컬렉션 도전 조회")
+            return
+        }
+
+        controller.startCollectionChallenge(id: id)
+        expect(controller.activeChallenge?.mode == .collection, "컬렉션 도전 시작")
+        expect(controller.activeChallenge?.id == id, "컬렉션 도전 id 유지")
+        expect(controller.game.seed == entry.challenge.seed, "컬렉션 고정 시드")
+        expect(controller.game.options == entry.challenge.options, "컬렉션 옵션 적용")
+        expect(controller.activeChallengeInfo?.mode == .collection, "컬렉션 배너")
+        expect(controller.activeChallengeInfo?.goals == entry.challenge.goals, "배너 목표 일치")
+        expect(controller.activeChallengeInfo?.labelKey == "collection.attempt", "배너 라벨")
+        expect(controller.activeChallengeInfo?.title.contains(L(entry.collection.titleKey)) == true,
+               "배너 제목에 컬렉션 이름")
+
+        controller.startCollectionChallenge(id: id)
+        expect(controller.activeChallenge?.id == id, "진행 중 도전 유지")
+
+        controller.newGame(kind: .klondike)
+        expect(controller.activeChallenge == nil, "나가면 도전 해제")
+        expect(controller.collectionResult(challengeID: id) == nil, "나가기는 기록하지 않음")
+
+        controller.startCollectionChallenge(id: id)
+        clear(controller.game)
+        for (index, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
+            put(controller.game, .foundation, index, Rank.allCases.map { card($0, suit) })
+        }
+        put(controller.game, .foundation, 3,
+            Rank.allCases.dropLast().map { card($0, .spades) })
+        put(controller.game, .tableau, 0, [card(.king, .spades)])
+        controller.bump()
+        controller.doubleTap(pile: PileID(.tableau, 0), index: 0)
+
+        expect(controller.game.status == .won, "컬렉션 승리 판정")
+        let recorded = controller.collectionResult(challengeID: id)
+        expect(recorded?.outcome == .won, "컬렉션 승리 기록")
+        expect(controller.collectionProgress(id: "game.klondike")?.crowns == 1, "왕관 1개")
+        expect(controller.collectionProgress(id: "game.klondike")?.stars == (recorded?.stars ?? -1),
+               "별 누적")
+        expect(controller.lastChallengeSummary?.mode == .collection, "컬렉션 결과 요약")
+        expect(controller.lastChallengeSummary?.labelKey == "collection.attempt",
+               "결과 요약 라벨")
+        expect(controller.activeChallenge == nil, "승리 후 도전 종료")
+        expect(controller.totalStars
+               == controller.dailyState.totalStars + controller.collectionState.totalStars,
+               "별 클럽 총합에 컬렉션 포함")
+
+        expect(controller.showWin, "컬렉션 결과 패널 표시")
+        controller.returnToChallengeList()
+        expect(controller.showCollections, "컬렉션 결과에서 컬렉션 목록으로 복귀")
+        expect(controller.collectionReturnID == "game.klondike",
+               "복귀 시 마지막 컬렉션 상세 유지", controller.collectionReturnID ?? "nil")
+        expect(!controller.showWin && !controller.showLost, "컬렉션 결과 패널 닫힘")
+
+        controller.startCollectionChallenge(id: "mixed.xbox20#0")
+        expect(controller.activeChallenge == nil, "잠긴 컬렉션은 시작하지 않음")
+
+        var rich = CollectionState()
+        for index in 0..<30 {
+            rich.record(challengeID: "test#\(index)", result: result(stars: 3))
+        }
+        controller.restoreProgress(stats: Stats(),
+                                   daily: DailyState(),
+                                   collections: rich,
+                                   achievements: AchievementState())
+        expect(controller.starLevel >= 8, "별 90개는 레벨 8 이상", "\(controller.starLevel)")
+        expect(controller.isCollectionUnlocked(id: "mixed.xbox20"), "레벨 8이면 Xbox 컬렉션 해금")
+        controller.startCollectionChallenge(id: "mixed.xbox20#0")
+        expect(controller.activeChallenge?.mode == .collection, "해금 후 컬렉션 시작")
+        controller.newGame(kind: .klondike)
+    }
+
+    private static func checkCollectionPersistence() {
+        expect((try? JSONDecoder().decode(CollectionState.self, from: Data("{}".utf8))) != nil,
+               "빈 collections.json 허용")
+        expect((try? JSONDecoder().decode(CollectionState.self,
+                                          from: Data("{}".utf8)))?.totalStars == 0,
+               "빈 collections.json 별 0")
+
+        let json = #"{"results":{"game.klondike#0":{"outcome":"won","score":900,"time":120,"moves":40,"met":[true,true,false]}}}"#
+        if let data = json.data(using: .utf8),
+           let state = try? JSONDecoder().decode(CollectionState.self, from: data) {
+            expect(state.result(challengeID: "game.klondike#0")?.stars == 2,
+                   "collections.json 읽기")
+            expect(state.totalCrowns == 1, "collections.json 왕관")
+        } else {
+            expect(false, "collections.json 디코딩")
+        }
+
+        let controller = GameController()
+        let id = "game.spider#2"
+        controller.startCollectionChallenge(id: id)
+        controller.saveNow()
+        let restored = GameController()
+        expect(restored.activeChallenge?.mode == .collection,
+               "진행 중 컬렉션 복원")
+        expect(restored.activeChallenge?.id == id, "복원된 컬렉션 도전 id")
+        restored.newGame(kind: .klondike)
+
+        // 컬렉션 별은 저장 파일에 남고, 초기화하면 사라진다.
+        var state = CollectionState()
+        state.record(challengeID: id, result: result(stars: 3))
+        controller.restoreProgress(stats: Stats(), daily: DailyState(),
+                                   collections: state, achievements: AchievementState())
+        expect(controller.collectionState.totalStars == 3, "컬렉션 저장 반영")
+        controller.resetProgress()
+        expect(controller.collectionState.totalStars == 0, "진행 초기화가 컬렉션도 지움")
+    }
+
+    private static func checkChallengePersistence() {
+        let game = GameFactory.make(kind: .freeCell, seed: 5)
+        let saved = SavedGame(snapshot: game.snapshot(), elapsed: 12,
+                              challenge: nil, usedUndo: nil, usedHint: nil)
+        if let data = try? JSONEncoder().encode(saved),
+           let raw = try? JSONSerialization.jsonObject(with: data),
+           var object = raw as? [String: Any] {
+            object.removeValue(forKey: "challenge")
+            object.removeValue(forKey: "usedUndo")
+            object.removeValue(forKey: "usedHint")
+            if let legacy = try? JSONSerialization.data(withJSONObject: object),
+               let decoded = try? JSONDecoder().decode(SavedGame.self, from: legacy) {
+                expect(decoded.challenge == nil && decoded.usedUndo == nil && decoded.usedHint == nil,
+                       "이전 save.json 호환")
+                expect(decoded.elapsed == 12 && decoded.snapshot.kind == .freeCell,
+                       "이전 save.json 값 유지")
+            } else {
+                expect(false, "이전 save.json 디코딩")
+            }
+        } else {
+            expect(false, "save.json 준비")
+        }
+
+        let dailyJSON = #"{"daily":{"2026-01-01|klondike":{"outcome":"won","score":900,"time":120,"moves":40,"met":[true,true,false]}}}"#
+        if let data = dailyJSON.data(using: .utf8),
+           let state = try? JSONDecoder().decode(DailyState.self, from: data) {
+            expect(state.dailyResult(day: "2026-01-01", kind: .klondike)?.stars == 2,
+                   "daily.json 읽기")
+            expect(state.events.isEmpty, "events 키 없음 허용")
+        } else {
+            expect(false, "daily.json 디코딩")
+        }
+        expect((try? JSONDecoder().decode(DailyState.self, from: Data("{}".utf8))) != nil,
+               "빈 daily.json 허용")
+        expect((try? JSONDecoder().decode(AchievementState.self,
+                                          from: Data(#"{"cleanWins":4}"#.utf8)))?.cleanWins == 4,
+               "achievements.json 읽기")
+        expect((try? JSONDecoder().decode(AchievementState.self,
+                                          from: Data("{}".utf8)))?.cleanWins == 0,
+               "빈 achievements.json 허용")
+
+        let controller = GameController()
+        let day = "2032-01-05"
+        controller.startDaily(kind: .spider, day: day)
+        controller.saveNow()
+        let restored = GameController()
+        expect(restored.activeChallenge?.mode == .daily &&
+               restored.activeChallenge?.id == day &&
+               restored.activeChallenge?.gameKind == .spider,
+               "진행 중 도전 복원", restored.activeChallenge?.id ?? "nil")
+        expect(restored.activeChallenge?.ranked == true, "순위전 상태 복원")
+        restored.newGame(kind: .klondike)
+    }
+
+    private static func checkRender() {
+        let controller = GameController()
+
+        func render<V: View>(_ view: V, _ name: String,
+                             minWidth: Int = 700, minHeight: Int = 600) {
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 1
+            let image = renderer.cgImage
+            expect(image != nil, "\(name) 렌더")
+            if let image {
+                expect(image.width >= minWidth && image.height >= minHeight,
+                       "\(name) 렌더 크기", "\(image.width)×\(image.height)")
+            }
+        }
+
+        for kind in GameKind.allCases {
+            controller.newGame(kind: kind)
+            render(RootView(controller: controller)
+                    .frame(width: Metrics.windowW, height: Metrics.windowH),
+                   "\(kind.rawValue) 화면", minWidth: 1000, minHeight: 700)
+        }
+
+        controller.settings.language = .ko
+        render(DailyView(controller: controller), "오늘의 도전 화면")
+        render(StarClubView(controller: controller), "별 클럽 화면", minWidth: 760)
+        render(CollectionsView(controller: controller), "컬렉션 화면", minWidth: 880)
+        if let collection = CollectionCatalog.collection(id: "game.klondike") {
+            render(CollectionDetailView(controller: controller,
+                                        collection: collection,
+                                        onBack: {}, onClose: {})
+                    .frame(width: 920, height: 720),
+                   "컬렉션 상세 화면", minWidth: 880)
+        }
+
+        controller.newGame(kind: .klondike)
+        for (table, back) in [("wine", "chevron"), ("ocean", "stars"), ("plum", "waves")] {
+            controller.settings.table = table
+            controller.settings.back = back
+            render(RootView(controller: controller)
+                    .frame(width: Metrics.windowW, height: Metrics.windowH),
+                   "\(table) 테마 화면", minWidth: 1000, minHeight: 700)
+        }
+        controller.settings.table = "green"
+        controller.settings.back = "lattice"
+        controller.settings.language = .en
+    }
+}

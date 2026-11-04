@@ -1,0 +1,353 @@
+import XCTest
+@testable import MSolitaireKit
+
+final class CoreTests: XCTestCase {
+
+    // MARK: 도우미
+
+    private func card(_ rank: Rank, _ suit: Suit, up: Bool = true) -> Card {
+        Card(id: rank.rawValue * 4 + suit.rawValue, suit: suit, rank: rank, isFaceUp: up)
+    }
+
+    private func clear(_ game: BaseGame) {
+        for i in game.piles.indices {
+            game.piles[i].cards.removeAll()
+        }
+    }
+
+    private func put(_ game: BaseGame, _ kind: PileKind, _ index: Int, _ cards: [Card]) {
+        let id = PileID(kind, index)
+        game.setCards(id, cards)
+    }
+
+    private func stack(_ ranks: [Rank], _ suit: Suit = .spades) -> [Card] {
+        ranks.map { card($0, suit) }
+    }
+
+    // MARK: Klondike
+
+    func testKlondikeDeal() {
+        let game = Klondike(seed: 42, options: GameOptions(klondikeDraw: 1, spiderSuits: 1))
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 24)
+        XCTAssertEqual(game.pile(PileID(.waste, 0)).count, 0)
+        for i in 0..<7 {
+            let column = game.pile(PileID(.tableau, i))
+            XCTAssertEqual(column.count, i + 1)
+            XCTAssertTrue(column.last!.isFaceUp)
+            XCTAssertTrue(column.dropLast().allSatisfy { !$0.isFaceUp })
+        }
+    }
+
+    func testKlondikeDrawOneAndThree() {
+        let one = Klondike(seed: 7, options: GameOptions(klondikeDraw: 1, spiderSuits: 1))
+        one.drawFromStock()
+        XCTAssertEqual(one.pile(PileID(.stock, 0)).count, 23)
+        XCTAssertEqual(one.pile(PileID(.waste, 0)).count, 1)
+
+        let three = Klondike(seed: 7, options: GameOptions(klondikeDraw: 3, spiderSuits: 1))
+        three.drawFromStock()
+        XCTAssertEqual(three.pile(PileID(.stock, 0)).count, 21)
+        XCTAssertEqual(three.pile(PileID(.waste, 0)).count, 3)
+    }
+
+    func testKlondikeRedeal() {
+        let game = Klondike(seed: 7, options: .standard)
+        clear(game)
+        put(game, .waste, 0, [card(.two, .hearts), card(.three, .clubs)])
+        game.drawFromStock()
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 2)
+        XCTAssertEqual(game.pile(PileID(.waste, 0)).count, 0)
+        XCTAssertEqual(game.passes, 1)
+        XCTAssertTrue(game.pile(PileID(.stock, 0)).allSatisfy { !$0.isFaceUp })
+    }
+
+    func testKlondikeTableauRules() {
+        let game = Klondike(seed: 7, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.eight, .spades), card(.seven, .hearts)])
+        put(game, .tableau, 1, [card(.eight, .clubs)])
+        XCTAssertNotNil(game.movableRun(from: PileID(.tableau, 0), at: 1))
+        XCTAssertTrue(game.canDrop([card(.seven, .hearts)], from: PileID(.tableau, 0), to: PileID(.tableau, 1)))
+        XCTAssertFalse(game.canDrop([card(.seven, .hearts)], from: PileID(.tableau, 0), to: PileID(.tableau, 2)))
+    }
+
+    func testKlondikeFoundationAndFlipScore() {
+        let game = Klondike(seed: 7, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.king, .spades, up: false), card(.ace, .spades)])
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 0), at: 1, to: PileID(.foundation, 0)))
+        XCTAssertEqual(game.pile(PileID(.foundation, 0)).count, 1)
+        XCTAssertTrue(game.pile(PileID(.tableau, 0)).last!.isFaceUp)
+        XCTAssertEqual(game.score, 15) // 파운데이션 +10, 뒤집기 +5
+    }
+
+    func testKlondikeWin() {
+        let game = Klondike(seed: 7, options: .standard)
+        clear(game)
+        var id = 0
+        for suit in Suit.allCases {
+            var cards: [Card] = []
+            for rank in Rank.allCases {
+                cards.append(Card(id: id, suit: suit, rank: rank))
+                id += 1
+            }
+            put(game, .foundation, suit.rawValue, cards)
+        }
+        game.refreshStatus()
+        XCTAssertEqual(game.status, .won)
+    }
+
+    // MARK: FreeCell
+
+    func testFreeCellDeal() {
+        let game = FreeCell(seed: 99, options: .standard)
+        let counts = (0..<8).map { game.pile(PileID(.tableau, $0)).count }
+        XCTAssertEqual(counts.sorted(), [6, 6, 6, 6, 7, 7, 7, 7])
+        XCTAssertTrue((0..<8).allSatisfy { game.pile(PileID(.tableau, $0)).allSatisfy(\.isFaceUp) })
+    }
+
+    func testFreeCellFoundationScore() {
+        let game = FreeCell(seed: 99, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.ace, .hearts)])
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 0), at: 0,
+                                       to: PileID(.foundation, 0)))
+        XCTAssertEqual(game.score, 10)
+        XCTAssertTrue(game.performMove(from: PileID(.foundation, 0), at: 0,
+                                       to: PileID(.tableau, 0)))
+        XCTAssertEqual(game.score, 0)
+    }
+
+    func testFreeCellEmptyColumnAcceptsAnyCard() {
+        let game = FreeCell(seed: 99, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.two, .hearts)])
+        XCTAssertTrue(game.canDrop([card(.two, .hearts)], from: PileID(.tableau, 0),
+                                    to: PileID(.tableau, 1)))
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 0), at: 0,
+                                       to: PileID(.tableau, 1)))
+        XCTAssertEqual(game.pile(PileID(.tableau, 1)).count, 1)
+    }
+
+    func testFreeCellSupermoveCapacity() {
+        let game = FreeCell(seed: 99, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.nine, .spades), card(.eight, .hearts), card(.seven, .clubs)])
+        put(game, .tableau, 1, [card(.ten, .diamonds)])
+        for i in 0..<4 { put(game, .freeCell, i, [card(.ace, .spades)]) }
+        for i in 2..<8 { put(game, .tableau, i, [card(.ace, .spades)]) }
+        let run = game.movableRun(from: PileID(.tableau, 0), at: 0)!
+        XCTAssertEqual(run.count, 3)
+        XCTAssertFalse(game.canDrop(run, from: PileID(.tableau, 0), to: PileID(.tableau, 1)))
+        // 빈 프리셀 2칸 → 3장 이동 가능.
+        put(game, .freeCell, 0, [])
+        put(game, .freeCell, 1, [])
+        XCTAssertTrue(game.canDrop(run, from: PileID(.tableau, 0), to: PileID(.tableau, 1)))
+    }
+
+    func testFreeCellCellMove() {
+        let game = FreeCell(seed: 99, options: .standard)
+        let top = game.topCard(PileID(.tableau, 0))!
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 0), at: game.pile(PileID(.tableau, 0)).count - 1,
+                                       to: PileID(.freeCell, 0)))
+        XCTAssertEqual(game.topCard(PileID(.freeCell, 0)), top)
+    }
+
+    // MARK: Spider
+
+    func testSpiderDeal() {
+        let game = Spider(seed: 123, options: GameOptions(klondikeDraw: 1, spiderSuits: 2))
+        let total = (0..<10).reduce(0) { $0 + game.pile(PileID(.tableau, $1)).count }
+        XCTAssertEqual(total, 54)
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 50)
+        XCTAssertTrue((0..<10).allSatisfy { i in
+            let column = game.pile(PileID(.tableau, i))
+            return column.last!.isFaceUp && column.dropLast().allSatisfy { !$0.isFaceUp }
+        })
+    }
+
+    func testSpiderRunMustMatchSuit() {
+        let game = Spider(seed: 123, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, stack([.nine, .eight, .seven], .spades))
+        XCTAssertEqual(game.movableRun(from: PileID(.tableau, 0), at: 0)?.count, 3)
+        put(game, .tableau, 1, [card(.nine, .spades), card(.eight, .hearts)])
+        XCTAssertNil(game.movableRun(from: PileID(.tableau, 1), at: 0))
+    }
+
+    func testSpiderStockBlockedByEmptyColumn() {
+        let game = Spider(seed: 123, options: .standard)
+        XCTAssertTrue(game.canDealStock)
+        clear(game)
+        put(game, .stock, 0, (0..<10).map { _ in card(.ace, .spades, up: false) })
+        XCTAssertFalse(game.canDealStock)
+    }
+
+    func testSpiderCompletedSet() {
+        let game = Spider(seed: 123, options: .standard)
+        clear(game)
+        var cards: [Card] = []
+        var id = 900
+        for rank in Rank.allCases.reversed() {
+            cards.append(Card(id: id, suit: .spades, rank: rank))
+            id += 1
+        }
+        put(game, .tableau, 0, [card(.two, .hearts, up: false)] + cards)
+        game.checkSets()
+        XCTAssertEqual(game.pile(PileID(.foundation, 0)).count, 13)
+        XCTAssertEqual(game.score, 600)
+        XCTAssertEqual(game.pile(PileID(.tableau, 0)).count, 1)
+        XCTAssertTrue(game.pile(PileID(.tableau, 0)).last!.isFaceUp)
+    }
+
+    // MARK: Pyramid
+
+    func testPyramidDealAndAvailability() {
+        let game = Pyramid(seed: 5, options: .standard)
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 24)
+        let slots = game.slotIDs.filter { !game.pile($0).isEmpty }
+        XCTAssertEqual(slots.count, 28)
+        XCTAssertTrue(game.isAvailable(PileID(.pyramid, 21)))
+        XCTAssertFalse(game.isAvailable(PileID(.pyramid, 0)))
+    }
+
+    func testPyramidPairAndKing() {
+        let game = Pyramid(seed: 5, options: .standard)
+        clear(game)
+        put(game, .pyramid, 0, [card(.ace, .diamonds)])
+        put(game, .pyramid, 21, [card(.six, .hearts)])
+        put(game, .pyramid, 22, [card(.seven, .spades)])
+        XCTAssertTrue(game.removePair(PileID(.pyramid, 21), PileID(.pyramid, 22)))
+        XCTAssertEqual(game.score, 30) // +5 제거, +25 마지막 줄
+
+        put(game, .pyramid, 23, [card(.king, .clubs)])
+        put(game, .pyramid, 24, [card(.two, .diamonds)])
+        XCTAssertTrue(game.removePair(PileID(.pyramid, 23), nil))
+        XCTAssertEqual(game.score, 35)
+    }
+
+    func testPyramidRowBonus() {
+        let game = Pyramid(seed: 5, options: .standard)
+        clear(game)
+        put(game, .pyramid, 21, [card(.six, .hearts)])
+        put(game, .waste, 0, [card(.seven, .spades)])
+        XCTAssertTrue(game.removePair(PileID(.pyramid, 21), PileID(.waste, 0)))
+        XCTAssertEqual(game.score, 30) // +5 제거, +25 마지막 줄
+    }
+
+    func testPyramidThreePasses() {
+        let game = Pyramid(seed: 5, options: .standard)
+        clear(game)
+        put(game, .waste, 0, [card(.five, .hearts)])
+        game.drawFromStock()
+        XCTAssertEqual(game.passes, 1)
+        clear(game)
+        put(game, .waste, 0, [card(.five, .hearts)])
+        game.drawFromStock()
+        XCTAssertEqual(game.passes, 2)
+        clear(game)
+        put(game, .waste, 0, [card(.five, .hearts)])
+        game.drawFromStock()
+        XCTAssertEqual(game.passes, 2)
+    }
+
+    func testPyramidWinAndLoss() {
+        let game = Pyramid(seed: 5, options: .standard)
+        clear(game)
+        put(game, .pyramid, 0, [card(.king, .hearts)])
+        XCTAssertTrue(game.removePair(PileID(.pyramid, 0), nil))
+        XCTAssertEqual(game.status, .won)
+
+        let lost = Pyramid(seed: 5, options: .standard)
+        clear(lost)
+        put(lost, .pyramid, 21, [card(.six, .hearts)])
+        put(lost, .waste, 0, [card(.five, .spades)])
+        lost.passes = 2
+        lost.drawFromStock()
+        XCTAssertEqual(lost.status, .lost)
+    }
+
+    // MARK: TriPeaks
+
+    func testTriPeaksDeal() {
+        let game = TriPeaks(seed: 11, options: .standard)
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 23)
+        XCTAssertEqual(game.pile(PileID(.waste, 0)).count, 1)
+        XCTAssertEqual(game.availableSlots().count, 10)
+        XCTAssertTrue(game.availableSlots().allSatisfy { $0 >= 18 })
+    }
+
+    func testTriPeaksAdjacencyWrap() {
+        XCTAssertTrue(TriPeaks.adjacent(.king, .ace))
+        XCTAssertTrue(TriPeaks.adjacent(.ace, .two))
+        XCTAssertFalse(TriPeaks.adjacent(.ace, .three))
+        XCTAssertFalse(TriPeaks.adjacent(.two, .four))
+    }
+
+    func testTriPeaksChainAndFlip() {
+        let game = TriPeaks(seed: 11, options: .standard)
+        clear(game)
+        put(game, .peak, 18, [card(.six, .spades)])
+        put(game, .peak, 19, [card(.seven, .hearts)])
+        put(game, .peak, 9, [card(.eight, .clubs, up: false)])
+        put(game, .waste, 0, [card(.five, .diamonds)])
+        XCTAssertTrue(game.play(slot: 18))
+        XCTAssertEqual(game.streak, 1)
+        XCTAssertTrue(game.play(slot: 19))
+        XCTAssertEqual(game.streak, 2)
+        XCTAssertEqual(game.score, 3)
+        XCTAssertTrue(game.topCard(PileID(.peak, 9))!.isFaceUp)
+    }
+
+    func testTriPeaksStockResetsStreak() {
+        let game = TriPeaks(seed: 11, options: .standard)
+        clear(game)
+        put(game, .peak, 18, [card(.six, .spades)])
+        put(game, .peak, 20, [card(.two, .hearts)])
+        put(game, .waste, 0, [card(.five, .diamonds)])
+        put(game, .stock, 0, [card(.ace, .clubs, up: false)])
+        XCTAssertTrue(game.play(slot: 18))
+        XCTAssertEqual(game.streak, 1)
+        game.drawFromStock()
+        XCTAssertEqual(game.streak, 0)
+        XCTAssertEqual(game.score, 1)
+    }
+
+    func testTriPeaksWinAndLoss() {
+        let game = TriPeaks(seed: 11, options: .standard)
+        clear(game)
+        put(game, .peak, 18, [card(.six, .spades)])
+        put(game, .waste, 0, [card(.five, .diamonds)])
+        XCTAssertTrue(game.play(slot: 18))
+        XCTAssertEqual(game.status, .won)
+        XCTAssertEqual(game.score, 51) // 연속 1 + 클리어 50
+
+        let lost = TriPeaks(seed: 11, options: .standard)
+        clear(lost)
+        put(lost, .peak, 18, [card(.seven, .spades)])
+        put(lost, .waste, 0, [card(.five, .diamonds)])
+        lost.updateStatus()
+        XCTAssertEqual(lost.status, .lost)
+    }
+
+    // MARK: 스냅숏·공장
+
+    func testSnapshotRestore() {
+        let game = Klondike(seed: 21, options: .standard)
+        let before = game.snapshot()
+        game.drawFromStock()
+        XCTAssertNotEqual(game.pile(PileID(.stock, 0)).count, before.piles.first { $0.id == PileID(.stock, 0) }!.cards.count)
+        game.restore(before)
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 24)
+        XCTAssertEqual(game.moves, 0)
+    }
+
+    func testFactoryMakesEveryGame() {
+        for kind in GameKind.allCases {
+            let game = GameFactory.make(kind: kind, seed: 2026)
+            XCTAssertEqual(game.kind, kind)
+            let total = game.piles.reduce(0) { $0 + $1.cards.count }
+            XCTAssertGreaterThanOrEqual(total, 52, "\(kind) 카드 수")
+        }
+    }
+}
