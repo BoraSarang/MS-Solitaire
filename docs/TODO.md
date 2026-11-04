@@ -38,6 +38,7 @@
 - [x] **T-023 자동 이동·자동 클리어** — 안전 카드 파운데이션 자동 이동 · 파운데이션만으로 승리 가능하면 자동 클리어 · 설정 > 플레이 · 기존 settings.json 호환
 - [x] **T-023b 검증** — `--selftest` **305/305** · PNG 31장 · bench 재확인 · CHANGELOG/README/PLAN/DESIGN 갱신
 - [x] **T-024 패키징** — `~/Applications/MS-Solitaire.app` 4.6MB · v0.4.1(5) · ad-hoc 서명 · 패키지 실행 파일 selftest 305/305
+- [x] **T-025 비공개 GitHub** — `BoraSarang/MS-Solitaire` private · README en/ko 보강 · About 설명·토픽 12개 · PR #1 squash merge(`3c54e91`) · 릴리스 없음
 
 ## ③ Perf 이슈
 - (2026-11-04 `--bench`, 스파이더 104장, 디버그 빌드) 레이아웃 0.08ms · 보드 Canvas 1.74ms · 루트 오프스크린 53.4ms · 인코딩 2.30ms.
