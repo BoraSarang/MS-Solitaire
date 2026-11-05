@@ -146,7 +146,8 @@ enum SelfTest {
                  CollectionDetailView(controller: controller,
                                       collection: detail,
                                       onBack: {}, onClose: {})
-                    .frame(width: 920, height: 720))
+                    .frame(width: 920, height: 720)
+                    .background(Color(nsColor: .windowBackgroundColor)))
         }
 
         controller.settings.language = .en
@@ -671,6 +672,15 @@ enum SelfTest {
                "일일 스파이더 1무늬")
         expect(klondikeA.goals.count == 3 && klondikeA.goals.first == .win,
                "목표 3개·첫 목표 승리")
+        var dailyTiersOK = true
+        for offset in 0..<30 {
+            let day = DailyClock.offset(dayA, by: offset)
+            for kind in GameKind.allCases {
+                let tier = DailyChallenge.make(day: day, kind: kind).difficultyTier
+                dailyTiersOK = dailyTiersOK && (0...3).contains(tier)
+            }
+        }
+        expect(dailyTiersOK, "일일 난이도 0~3")
 
         expect(DailyClock.offset(dayA, by: 1) == dayB, "날짜 +1", DailyClock.offset(dayA, by: 1))
         expect(DailyClock.offset("2026-03-01", by: -1) == "2026-02-28",
@@ -717,6 +727,7 @@ enum SelfTest {
         var suits: Set<Int> = []
         var goalCountOK = true
         var rulesLocalized = true
+        var eventTiersOK = true
         for offset in 0..<10 {
             let day = DailyClock.offset("2026-04-01", by: offset)
             let event = DailyEvent.make(day: day)
@@ -727,6 +738,7 @@ enum SelfTest {
             if event.kind == .klondike { draws.insert(event.options.klondikeDraw) }
             if event.kind == .spider { suits.insert(event.options.spiderSuits) }
             goalCountOK = goalCountOK && event.goals.count == 3
+            eventTiersOK = eventTiersOK && (0...3).contains(event.difficultyTier)
             rulesLocalized = rulesLocalized
                 && L(event.ruleKey) != event.ruleKey
                 && L(event.titleKey) != event.titleKey
@@ -737,6 +749,7 @@ enum SelfTest {
         expect(!suits.isEmpty && suits.isSubset(of: [1, 2, 4]),
                "이벤트 스파이더 무늬", "\(suits)")
         expect(goalCountOK, "이벤트 목표 3개")
+        expect(eventTiersOK, "이벤트 난이도 0~3")
         expect(rulesLocalized, "이벤트 문구 번역")
     }
 
@@ -1115,6 +1128,8 @@ enum SelfTest {
         let challengeIDs = all.flatMap { $0.challenges.map(\.id) }
         expect(challengeIDs.count == 80, "도전 80개", "\(challengeIDs.count)")
         expect(Set(challengeIDs).count == challengeIDs.count, "도전 id 고유")
+        expect(all.allSatisfy { (0...3).contains($0.difficultyTier) },
+               "컬렉션 대표 난이도 0~3")
 
         guard let klondike = CollectionCatalog.collection(id: "game.klondike") else {
             expect(false, "클론다이크 컬렉션 조회")
@@ -1210,6 +1225,8 @@ enum SelfTest {
         expect(controller.game.options == entry.challenge.options, "컬렉션 옵션 적용")
         expect(controller.activeChallengeInfo?.mode == .collection, "컬렉션 배너")
         expect(controller.activeChallengeInfo?.goals == entry.challenge.goals, "배너 목표 일치")
+        expect(controller.activeChallengeInfo?.difficultyTier == entry.challenge.tier,
+               "배너 난이도 일치")
         expect(controller.activeChallengeInfo?.labelKey == "collection.attempt", "배너 라벨")
         expect(controller.activeChallengeInfo?.title.contains(L(entry.collection.titleKey)) == true,
                "배너 제목에 컬렉션 이름")

@@ -228,9 +228,13 @@ struct CollectionsView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(LF("collection.challenge.count", collection.challengeCount))
-                        .font(.system(size: 8))
-                        .opacity(0.85)
+                    HStack(spacing: 4) {
+                        Text(LF("collection.challenge.count", collection.challengeCount))
+                            .font(.system(size: 8))
+                            .opacity(0.85)
+                        DifficultyBadge(tier: collection.difficultyTier,
+                                        onDark: true, compact: true)
+                    }
                 }
                 .foregroundStyle(Color.white)
 
@@ -358,8 +362,11 @@ struct CollectionDetailView: View {
             .frame(width: 30, height: 30)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(L(collection.titleKey))
-                    .font(.system(size: 18, weight: .bold))
+                HStack(spacing: 7) {
+                    Text(L(collection.titleKey))
+                        .font(.system(size: 18, weight: .bold))
+                    DifficultyBadge(tier: collection.difficultyTier)
+                }
                 Text(L(collection.subtitleKey))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -463,12 +470,7 @@ struct CollectionDetailView: View {
                     Text(L(challenge.ruleKey))
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary)
-                    Text(L(challenge.difficultyKey))
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .frame(height: 14)
-                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                    DifficultyBadge(tier: challenge.tier, compact: true)
                     if active {
                         Text(L("daily.inprogress"))
                             .font(.system(size: 8, weight: .bold))

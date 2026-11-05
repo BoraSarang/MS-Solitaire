@@ -191,14 +191,18 @@ struct DailyChallenge: Equatable, Sendable {
     let seed: UInt64
     let options: GameOptions
     let goals: [DailyGoal]
+    /// 0=쉬움 … 3=전문가. 목표 강도에서 계산한다.
+    let difficultyTier: Int
 
     static func make(day: String, kind: GameKind) -> DailyChallenge {
         let seed = DailyClock.seed("daily|\(day)|\(kind.rawValue)")
+        let built = makeGoalsAndTier(kind: kind, seed: seed, event: false)
         return DailyChallenge(day: day,
                               kind: kind,
                               seed: seed,
                               options: kind.defaultOptions,
-                              goals: makeGoals(kind: kind, seed: seed, event: false))
+                              goals: built.goals,
+                              difficultyTier: built.tier)
     }
 
     func evaluate(game: BaseGame, elapsed: Int,
@@ -211,6 +215,12 @@ struct DailyChallenge: Equatable, Sendable {
     }
 
     static func makeGoals(kind: GameKind, seed: UInt64, event: Bool) -> [DailyGoal] {
+        makeGoalsAndTier(kind: kind, seed: seed, event: event).goals
+    }
+
+    /// 목표와 함께 표시용 난이도(0~3)를 만든다.
+    static func makeGoalsAndTier(kind: GameKind, seed: UInt64,
+                                 event: Bool) -> (goals: [DailyGoal], tier: Int) {
         let variation = Int(seed % 4)
         let step: Int
         let baseScore: Int
@@ -253,7 +263,12 @@ struct DailyChallenge: Equatable, Sendable {
             default: third = .moves(moves)
             }
         }
-        return [.win, .score(score), third]
+        var tier = variation + (event ? 1 : 0)
+        switch third {
+        case .noUndo, .noHint: tier += 1
+        default: break
+        }
+        return ([.win, .score(score), third], min(3, tier))
     }
 }
 
@@ -267,6 +282,8 @@ struct DailyEvent: Equatable, Sendable {
     let goals: [DailyGoal]
     let titleIndex: Int
     let ruleKey: String
+    /// 0=쉬움 … 3=전문가. 목표와 게임 옵션 강도를 함께 반영한다.
+    let difficultyTier: Int
 
     var titleKey: String { "event.title.\(titleIndex)" }
 
@@ -293,15 +310,27 @@ struct DailyEvent: Equatable, Sendable {
             break
         }
 
+        let built = DailyChallenge.makeGoalsAndTier(kind: kind,
+                                                    seed: seed ^ 0x9E37_79B9_7F4A_7C15,
+                                                    event: true)
+        let optionBump: Int
+        switch kind {
+        case .klondike:
+            optionBump = options.klondikeDraw == 3 ? 1 : 0
+        case .spider:
+            optionBump = options.spiderSuits == 4 ? 2 : (options.spiderSuits == 2 ? 1 : 0)
+        default:
+            optionBump = 0
+        }
+
         return DailyEvent(day: day,
                           kind: kind,
                           seed: seed,
                           options: options,
-                          goals: DailyChallenge.makeGoals(kind: kind,
-                                                          seed: seed ^ 0x9E37_79B9_7F4A_7C15,
-                                                          event: true),
+                          goals: built.goals,
                           titleIndex: index,
-                          ruleKey: ruleKey)
+                          ruleKey: ruleKey,
+                          difficultyTier: min(3, built.tier + optionBump))
     }
 
     func evaluate(game: BaseGame, elapsed: Int,
@@ -526,4 +555,5 @@ struct ActiveChallengeInfo: Equatable, Sendable {
     let labelKey: String
     let goals: [DailyGoal]
     let ranked: Bool
+    let difficultyTier: Int
 }

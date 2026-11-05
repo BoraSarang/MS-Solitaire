@@ -282,6 +282,7 @@
 "collection.difficulty.1" = "보통";
 "collection.difficulty.2" = "어려움";
 "collection.difficulty.3" = "전문가";
+"difficulty.help" = "난이도: %@";
 
 "msg.collection.started" = "컬렉션 도전을 시작합니다.";
 "msg.collection.restarted" = "컬렉션 도전을 다시 시작합니다.";

@@ -199,6 +199,8 @@ struct RootView: View {
                 .foregroundStyle(Palette.textPrimary)
                 .lineLimit(1)
 
+            DifficultyBadge(tier: info.difficultyTier, onDark: true, compact: true)
+
             Text(L(info.labelKey))
                 .font(.system(size: 9, weight: .bold))
                 .tracking(0.4)

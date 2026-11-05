@@ -698,19 +698,22 @@ final class GameController: ObservableObject {
             let challenge = DailyChallenge.make(day: active.id, kind: active.gameKind)
             return ActiveChallengeInfo(mode: .daily, title: L("daily.title"),
                                        labelKey: active.ranked ? "daily.ranked" : "daily.practice",
-                                       goals: challenge.goals, ranked: active.ranked)
+                                       goals: challenge.goals, ranked: active.ranked,
+                                       difficultyTier: challenge.difficultyTier)
         case .event:
             let event = DailyEvent.make(day: active.id)
             return ActiveChallengeInfo(mode: .event, title: L(event.titleKey),
                                        labelKey: active.ranked ? "daily.ranked" : "daily.practice",
-                                       goals: event.goals, ranked: active.ranked)
+                                       goals: event.goals, ranked: active.ranked,
+                                       difficultyTier: event.difficultyTier)
         case .collection:
             guard let entry = CollectionCatalog.challenge(id: active.id) else { return nil }
             return ActiveChallengeInfo(mode: .collection,
                                        title: collectionTitle(entry.collection, entry.challenge),
                                        labelKey: "collection.attempt",
                                        goals: entry.challenge.goals,
-                                       ranked: true)
+                                       ranked: true,
+                                       difficultyTier: entry.challenge.tier)
         }
     }
 

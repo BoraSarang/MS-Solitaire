@@ -72,6 +72,12 @@ struct CollectionDef: Identifiable, Equatable, Sendable {
     let challenges: [CollectionChallengeDef]
 
     var challengeCount: Int { challenges.count }
+    /// 컬렉션 전체를 대표하는 난이도(도전 tier 평균). 0=쉬움 … 3=전문가.
+    var difficultyTier: Int {
+        guard !challenges.isEmpty else { return 0 }
+        let total = challenges.reduce(0) { $0 + $1.tier }
+        return min(3, max(0, Int((Double(total) / Double(challenges.count)).rounded())))
+    }
     /// 도전마다 목표 3개 → 별 최대치.
     var starTarget: Int { challenges.reduce(0) { $0 + $1.goals.count } }
     var crownTarget: Int { challenges.count }

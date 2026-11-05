@@ -229,6 +229,7 @@ struct DailyView: View {
                 HStack(spacing: 8) {
                     Text(L(event.titleKey))
                         .font(.system(size: 16, weight: .bold))
+                    DifficultyBadge(tier: event.difficultyTier)
                     Text(L(event.kind.titleKey))
                         .font(.system(size: 10, weight: .semibold))
                         .padding(.horizontal, 7)
@@ -290,6 +291,7 @@ struct DailyView: View {
                 HStack(spacing: 7) {
                     Text(L(kind.titleKey))
                         .font(.system(size: 13, weight: .semibold))
+                    DifficultyBadge(tier: challenge.difficultyTier, compact: true)
                     Text(L(kind.subtitleKey))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)

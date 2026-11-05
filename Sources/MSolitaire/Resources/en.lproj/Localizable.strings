@@ -282,6 +282,7 @@
 "collection.difficulty.1" = "Normal";
 "collection.difficulty.2" = "Hard";
 "collection.difficulty.3" = "Expert";
+"difficulty.help" = "Difficulty: %@";
 
 "msg.collection.started" = "Collection challenge started.";
 "msg.collection.restarted" = "Collection challenge restarted.";
