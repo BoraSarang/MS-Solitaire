@@ -1128,8 +1128,33 @@ enum SelfTest {
         let challengeIDs = all.flatMap { $0.challenges.map(\.id) }
         expect(challengeIDs.count == 80, "도전 80개", "\(challengeIDs.count)")
         expect(Set(challengeIDs).count == challengeIDs.count, "도전 id 고유")
+        expect(challengeIDs.allSatisfy { CollectionCatalog.hasVerifiedSeed($0) },
+               "80도전 모두 감사 확인 시드")
         expect(all.allSatisfy { (0...3).contains($0.difficultyTier) },
                "컬렉션 대표 난이도 0~3")
+
+        // 컬렉션 도전은 경계 안에서 승리를 확인한 판만 쓴다. 4무늬 스파이더는 제외한다.
+        let collectionChallenges = all.flatMap(\.challenges)
+        expect(collectionChallenges.allSatisfy { $0.options.spiderSuits != 4 },
+               "컬렉션 스파이더 4무늬 제외")
+        let maxScore: [GameKind: Int] = [.klondike: 700, .freeCell: 500, .spider: 1_100,
+                                         .pyramid: 520, .triPeaks: 650]
+        let minMoves: [GameKind: Int] = [.klondike: 60, .freeCell: 52, .spider: 60,
+                                          .pyramid: 14, .triPeaks: 52]
+        var goalsAchievable = true
+        for challenge in collectionChallenges {
+            for goal in challenge.goals {
+                switch goal {
+                case .score(let value):
+                    goalsAchievable = goalsAchievable && value <= (maxScore[challenge.kind] ?? value)
+                case .moves(let value):
+                    goalsAchievable = goalsAchievable && value >= (minMoves[challenge.kind] ?? value)
+                default:
+                    break
+                }
+            }
+        }
+        expect(goalsAchievable, "도전 목표가 게임 상한·최소 이동 안에 있음")
 
         guard let klondike = CollectionCatalog.collection(id: "game.klondike") else {
             expect(false, "클론다이크 컬렉션 조회")
@@ -1149,7 +1174,7 @@ enum SelfTest {
 
         if let spider = CollectionCatalog.collection(id: "game.spider") {
             let suits = Set(spider.challenges.map(\.options.spiderSuits))
-            expect(suits == [1, 2, 4], "스파이더 컬렉션 1·2·4무늬", "\(suits.sorted())")
+            expect(suits == [1, 2], "스파이더 컬렉션 1·2무늬", "\(suits.sorted())")
             expect(spider.challenges.allSatisfy { $0.kind == .spider }, "스파이더 도전은 스파이더")
         } else {
             expect(false, "스파이더 컬렉션 조회")

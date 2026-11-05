@@ -87,29 +87,38 @@ struct CollectionDef: Identifiable, Equatable, Sendable {
 
 enum GoalTuning {
     /// 컬렉션 도전용 목표 3개. tier가 높을수록 점수는 높고 시간·이동은 빡빡하다.
+    /// 이동 목표는 각 게임의 이론 최소 이동 수보다 넉넉하게 잡아 실제로 달성 가능하게 한다.
     static func make(kind: GameKind, seed: UInt64, tier: Int) -> [DailyGoal] {
         let level = min(max(tier, 0), 3)
         let variation = Int(seed % 3)
-        let step: Int
-        let baseScore: Int
-        let baseTime: Int
-        let baseMoves: Int
+
+        let score: Int
+        let time: Int
+        let moves: Int
         switch kind {
         case .klondike:
-            baseScore = 500; step = 100; baseTime = 300; baseMoves = 80
+            score = min(700, 450 + level * 80 + variation * 20)
+            time = max(180, 420 - level * 50 - variation * 10)
+            moves = max(85, 130 - level * 15 - variation * 5)
         case .freeCell:
-            baseScore = 300; step = 50; baseTime = 300; baseMoves = 70
+            // 프리셀은 카드 52장을 모두 올리면 정확히 520점이 상한이다.
+            score = min(500, 380 + level * 40 + variation * 10)
+            time = max(180, 420 - level * 50 - variation * 10)
+            moves = max(60, 100 - level * 12 - variation * 4)
         case .spider:
-            baseScore = 550; step = 100; baseTime = 480; baseMoves = 140
+            score = min(1_100, 800 + level * 80 + variation * 20)
+            time = max(300, 600 - level * 60 - variation * 10)
+            moves = max(150, 230 - level * 25 - variation * 8)
         case .pyramid:
-            baseScore = 250; step = 100; baseTime = 240; baseMoves = 40
+            score = min(520, 300 + level * 70 + variation * 15)
+            time = max(150, 300 - level * 40 - variation * 10)
+            moves = max(22, 40 - level * 5 - variation)
         case .triPeaks:
-            baseScore = 200; step = 60; baseTime = 240; baseMoves = 60
+            score = min(650, 380 + level * 70 + variation * 20)
+            time = max(150, 300 - level * 40 - variation * 10)
+            // 트라이픽스는 카드 52장을 한 장씩 걷으므로 52이동이 이론 최소다.
+            moves = max(54, 82 - level * 8 - variation * 2)
         }
-
-        let score = baseScore + variation * step + level * step * 2
-        let time = max(90, baseTime + 60 - level * 50 - variation * 10)
-        let moves = max(18, baseMoves + 10 - level * 8 - variation * 2)
 
         let third: DailyGoal
         let pick = Int((seed >> 16) % 4)
@@ -166,6 +175,93 @@ enum CollectionCatalog {
 
     // MARK: 생성
 
+    /// 감사(`--audit-collections`)에서 승리가 확인된 시드. 비어 있으면 기본 해시 시드를 쓴다.
+    private static let verifiedSeeds: [String: UInt64] = [
+        "game.klondike#0": 6535464107062365105,
+        "game.klondike#1": 6535465206573993315,
+        "game.klondike#2": 6535466306085621527,
+        "game.klondike#3": 6535467405597249737,
+        "game.klondike#4": 6535468505108877950,
+        "game.klondike#5": 6535469604620506162,
+        "game.klondike#6": 6535470704132134371,
+        "game.klondike#7": 6535471803643762582,
+        "game.spider#0": 331836950200639744,
+        "game.spider#1": 331838049712267955,
+        "game.spider#2": 331839149223896169,
+        "game.spider#3": 331840248735524377,
+        "game.spider#4": 331841348247152588,
+        "game.spider#5": 331842447758780800,
+        "game.spider#6": 331843547270409010,
+        "game.spider#7": 331844646782037221,
+        "game.freeCell#0": 3995941177287178031,
+        "game.freeCell#1": 3995940077775549820,
+        "game.freeCell#2": 3995943376310434453,
+        "game.freeCell#3": 3995942276798806242,
+        "game.freeCell#4": 3995936779240665188,
+        "game.freeCell#5": 3995935679729036976,
+        "game.freeCell#6": 3995938978263921609,
+        "game.freeCell#7": 3995937878752293398,
+        "game.pyramid#0": 1733465092872656137,
+        "game.pyramid#1": 1733463993361027924,
+        "game.pyramid#2": 1733467291895912558,
+        "game.pyramid#3": 1733466192384284346,
+        "game.pyramid#4": 1733460694826143291,
+        "game.pyramid#5": 1733459595314515080,
+        "game.pyramid#6": 1733462893849399713,
+        "game.pyramid#7": 1733461794337771502,
+        "game.triPeaks#0": 3933090214322102530,
+        "game.triPeaks#1": 3933091313833730741,
+        "game.triPeaks#2": 3933088015298846110,
+        "game.triPeaks#3": 3933089114810474319,
+        "game.triPeaks#4": 3933085816275589687,
+        "game.triPeaks#5": 3933086915787217897,
+        "game.triPeaks#6": 3933083617252333264,
+        "game.triPeaks#7": 3933084716763961475,
+        "mixed.classic#0": 14695019582411546980,
+        "mixed.classic#1": 14695020681923175191,
+        "mixed.classic#2": 14695021781434803402,
+        "mixed.classic#3": 14695022880946431618,
+        "mixed.classic#4": 14695015184365034136,
+        "mixed.easy#0": 740841959043357188,
+        "mixed.easy#1": 740843058554985397,
+        "mixed.easy#2": 740839760020100764,
+        "mixed.easy#3": 740840859531728975,
+        "mixed.easy#4": 740837560996844343,
+        "mixed.anniversary31#0": 2553760268577351010,
+        "mixed.anniversary31#1": 2553761368088979223,
+        "mixed.anniversary31#2": 2553758069554094588,
+        "mixed.anniversary31#3": 2553759169065722801,
+        "mixed.anniversary31#4": 2553755870530838167,
+        "mixed.retro#0": 8074933949412076148,
+        "mixed.retro#1": 8074935048923704360,
+        "mixed.retro#2": 8074936148435332570,
+        "mixed.retro#3": 8074937247946960783,
+        "mixed.retro#4": 8074929551365563304,
+        "mixed.dark#0": 11936194944512074026,
+        "mixed.dark#1": 11936196044023702245,
+        "mixed.dark#2": 11936197143535330447,
+        "mixed.dark#3": 11936198243046958657,
+        "mixed.dark#4": 11936199342558586871,
+        "mixed.autumn#0": 5365209570801805575,
+        "mixed.autumn#1": 5365210670313433788,
+        "mixed.autumn#2": 5365207371778549153,
+        "mixed.autumn#3": 5365208471290177363,
+        "mixed.autumn#4": 5365213968848318418,
+        "mixed.worldTour#0": 16748044349662507131,
+        "mixed.worldTour#1": 16748045449174135347,
+        "mixed.worldTour#2": 16748042150639250708,
+        "mixed.worldTour#3": 16748043250150878919,
+        "mixed.worldTour#4": 16748039951615994286,
+        "mixed.xbox20#0": 9226559897943797799,
+        "mixed.xbox20#1": 9226558798432169590,
+        "mixed.xbox20#2": 9226562096967054221,
+        "mixed.xbox20#3": 9226560997455426012,
+        "mixed.xbox20#4": 9226555499897284955,
+    ]
+
+    /// 저장된 도전 id에 감사 확인 시드가 있는지.
+    static func hasVerifiedSeed(_ id: String) -> Bool { verifiedSeeds[id] != nil }
+
     private struct GameSpec {
         let id: String
         let kind: GameKind
@@ -205,7 +301,8 @@ enum CollectionCatalog {
             let challenges = (0..<8).map { index -> CollectionChallengeDef in
                 let tier = index / 3
                 let id = "\(spec.id)#\(index)"
-                let seed = DailyClock.seed("collection|\(spec.id)|\(index)")
+                let originalSeed = DailyClock.seed("collection|\(spec.id)|\(index)")
+                let seed = verifiedSeeds[id] ?? originalSeed
                 return CollectionChallengeDef(
                     id: id,
                     collectionID: spec.id,
@@ -213,7 +310,7 @@ enum CollectionCatalog {
                     kind: spec.kind,
                     seed: seed,
                     options: options(kind: spec.kind, index: index),
-                    goals: GoalTuning.make(kind: spec.kind, seed: seed, tier: tier),
+                    goals: GoalTuning.make(kind: spec.kind, seed: originalSeed, tier: tier),
                     tier: tier)
             }
             return CollectionDef(id: spec.id,
@@ -230,7 +327,8 @@ enum CollectionCatalog {
                 let kind = GameKind.allCases[(offset + index) % GameKind.allCases.count]
                 let tier = min(3, spec.tier + (index >= 3 ? 1 : 0))
                 let id = "\(spec.id)#\(index)"
-                let seed = DailyClock.seed("collection|\(spec.id)|\(index)")
+                let originalSeed = DailyClock.seed("collection|\(spec.id)|\(index)")
+                let seed = verifiedSeeds[id] ?? originalSeed
                 return CollectionChallengeDef(
                     id: id,
                     collectionID: spec.id,
@@ -238,7 +336,7 @@ enum CollectionCatalog {
                     kind: kind,
                     seed: seed,
                     options: options(kind: kind, index: index),
-                    goals: GoalTuning.make(kind: kind, seed: seed, tier: tier),
+                    goals: GoalTuning.make(kind: kind, seed: originalSeed, tier: tier),
                     tier: tier)
             }
             return CollectionDef(id: spec.id,
@@ -257,7 +355,9 @@ enum CollectionCatalog {
         case .klondike:
             return GameOptions(klondikeDraw: index % 2 == 0 ? 1 : 3, spiderSuits: 1)
         case .spider:
-            return GameOptions(klondikeDraw: 1, spiderSuits: [1, 2, 4][index % 3])
+            // 4무늬 판은 경계 안의 탐색으로 승리를 보장하지 못해 컬렉션에서는 1·2무늬만 쓴다.
+            // 자유 플레이에서는 설정에서 4무늬를 그대로 고를 수 있다.
+            return GameOptions(klondikeDraw: 1, spiderSuits: [1, 2, 2][index % 3])
         default:
             return .standard
         }

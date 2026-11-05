@@ -1,0 +1,297 @@
+// CollectionAudit.swift — 컬렉션 80도전의 시드가 실제로 풀리는지 감사한다.
+//
+// `--audit-collections`는 각 도전의 해시 시드를 먼저 풀어 보고, 한도 안에
+// 풀리지 않으면 주변 시드를 차례로 시험해 승리가 확인된 시드를 찾는다.
+// 결과는 표준 출력에 Swift 사전 조각으로 찍고, `docs/collection-seeds.json`에도 쓴다.
+
+import Foundation
+import MSolitaireKit
+
+enum CollectionAudit {
+    struct Entry {
+        let id: String
+        let kind: GameKind
+        let options: GameOptions
+        let originalSeed: UInt64
+        var verifiedSeed: UInt64
+        var solved: Bool
+        var attempts: Int
+        var nodes: Int
+        var seconds: Double
+    }
+
+    /// 감사에 쓰는 탐색 한도. 너무 낮으면 실제로 풀리는 판도 놓친다.
+    static let fullNodeLimit = 500_000
+    /// 주변 시드를 훑을 때 쓰는 빠른 한도. 게임마다 탐색 비용이 달라 따로 둔다.
+    static func probeLimit(for kind: GameKind) -> Int {
+        switch kind {
+        case .pyramid: return 80_000
+        case .triPeaks: return 80_000
+        case .klondike: return 250_000
+        case .freeCell: return 160_000
+        case .spider: return 300_000
+        }
+    }
+    static func maxAttempts(for kind: GameKind, options: GameOptions) -> Int {
+        switch kind {
+        case .klondike: return options.klondikeDraw == 3 ? 240 : 120
+        case .freeCell: return 96
+        case .spider: return 96
+        case .pyramid: return 96
+        case .triPeaks: return 96
+        }
+    }
+
+    static func run(_ args: [String]) -> Int32 {
+        setvbuf(stdout, nil, _IONBF, 0)
+        if args.contains("--audit-probe") { return probe() }
+        if args.contains("--list-challenges") {
+            for collection in CollectionCatalog.all {
+                for challenge in collection.challenges {
+                    print("\(challenge.id)\t\(challenge.kind.rawValue)\t"
+                        + "draw \(challenge.options.klondikeDraw)\t"
+                        + "suits \(challenge.options.spiderSuits)\t"
+                        + "tier \(challenge.tier)\tseed \(challenge.seed)")
+                }
+            }
+            return 0
+        }
+        if let index = args.firstIndex(of: "--print-deal"), index + 2 < args.count {
+            let kind = GameKind(rawValue: args[index + 1]) ?? .freeCell
+            let seed = UInt64(args[index + 2]) ?? 1
+            let game = GameFactory.make(kind: kind, seed: seed, options: .standard)
+            for pile in game.piles where !pile.cards.isEmpty {
+                let cards = pile.cards.map { "\($0.rank.label)\($0.suit.symbol)" }
+                print("\(pile.id): \(cards.joined(separator: " "))")
+            }
+            return 0
+        }
+        if let index = args.firstIndex(of: "--solve-one"), index + 3 < args.count {
+            let kind = GameKind(rawValue: args[index + 1]) ?? .freeCell
+            let seed = UInt64(args[index + 2]) ?? 1
+            let limit = Int(args[index + 3]) ?? fullNodeLimit
+            let extra = index + 4 < args.count ? Int(args[index + 4]) : nil
+            let options = GameOptions(klondikeDraw: kind == .klondike ? (extra ?? 1) : 1,
+                                      spiderSuits: kind == .spider ? (extra ?? 1) : 1)
+            let report = Solvability.solve(kind: kind, seed: seed,
+                                           options: options, nodeLimit: limit)
+            print("solve \(kind.rawValue) seed \(seed) -> \(report.solved) nodes \(report.nodes) depth \(report.depth) \(String(format: "%.2fs", report.elapsed))")
+            return report.solved ? 0 : 1
+        }
+        if let index = args.firstIndex(of: "--layout-scan"), index + 3 < args.count {
+            let suits = Int(args[index + 1]) ?? 4
+            let start = UInt64(args[index + 2]) ?? 1
+            let count = Int(args[index + 3]) ?? 20_000
+            for offset in 0..<count {
+                let seed = start &+ UInt64(offset)
+                let deck = Deck.shuffled(Deck.spider(suits: suits), seed: seed)
+                var cursor = 0
+                var pairs = 0
+                var longRuns = 0
+                for column in 0..<10 {
+                    let size = column < 4 ? 6 : 5
+                    let cards = Array(deck[cursor..<(cursor + size)])
+                    cursor += size
+                    var run = 1
+                    for i in 1..<cards.count {
+                        let lower = cards[i - 1]
+                        let upper = cards[i]
+                        if lower.suit == upper.suit,
+                           lower.rank.rawValue == upper.rank.rawValue + 1 {
+                            pairs += 1
+                            run += 1
+                            longRuns += run
+                        } else {
+                            run = 1
+                        }
+                    }
+                }
+                print("\(seed) \(pairs) \(longRuns)")
+            }
+            return 0
+        }
+        if let index = args.firstIndex(of: "--scan"), index + 4 < args.count {
+            let kind = GameKind(rawValue: args[index + 1]) ?? .spider
+            let start = UInt64(args[index + 2]) ?? 1
+            let count = Int(args[index + 3]) ?? 100
+            let limit = Int(args[index + 4]) ?? 200_000
+            let extra = index + 5 < args.count ? (Int(args[index + 5]) ?? 1) : 1
+            let options = GameOptions(klondikeDraw: kind == .klondike ? extra : 1,
+                                      spiderSuits: kind == .spider ? extra : 1)
+            var wins: [UInt64] = []
+            for offset in 0..<count {
+                let seed = start &+ UInt64(offset)
+                let report = Solvability.solve(kind: kind, seed: seed,
+                                               options: options, nodeLimit: limit)
+                if report.solved {
+                    wins.append(seed)
+                    print("WIN seed \(seed) nodes \(report.nodes) \(String(format: "%.2fs", report.elapsed))")
+                }
+            }
+            print("SCAN \(kind.rawValue) \(optionLabel(options)) seeds \(start)…\(start &+ UInt64(count - 1)) → \(wins.count) wins: \(wins)")
+            return wins.isEmpty ? 1 : 0
+        }
+        return audit()
+    }
+
+    // MARK: 빠른 장비 점검
+
+    private static func probe() -> Int32 {
+        setvbuf(stdout, nil, _IONBF, 0)
+        let cases: [(GameKind, GameOptions)] = [
+            (.pyramid, .standard),
+            (.triPeaks, .standard),
+            (.freeCell, .standard),
+            (.klondike, GameOptions(klondikeDraw: 1, spiderSuits: 1)),
+            (.klondike, GameOptions(klondikeDraw: 3, spiderSuits: 1)),
+            (.spider, GameOptions(klondikeDraw: 1, spiderSuits: 1)),
+            (.spider, GameOptions(klondikeDraw: 1, spiderSuits: 2)),
+            (.spider, GameOptions(klondikeDraw: 1, spiderSuits: 4)),
+        ]
+        print("SOLVER PROBE — seed 1…5 · nodeLimit \(fullNodeLimit)")
+        for (kind, options) in cases {
+            var wins = 0
+            var totalNodes = 0
+            var totalSeconds = 0.0
+            for seed in UInt64(1)...5 {
+                let report = Solvability.solve(kind: kind, seed: seed,
+                                               options: options,
+                                               nodeLimit: fullNodeLimit)
+                if report.solved { wins += 1 }
+                totalNodes += report.nodes
+                totalSeconds += report.elapsed
+                print(String(format: "  %-10@ %-8@ seed %-3llu : %@  nodes %7d  %.2fs",
+                             kind.rawValue as NSString,
+                             optionLabel(options) as NSString,
+                             seed,
+                             (report.solved ? "WIN " : "----") as NSString,
+                             report.nodes,
+                             report.elapsed))
+            }
+            print(String(format: "  → %@ %@ %d/5 wins · nodes %d · %.2fs",
+                         kind.rawValue as NSString,
+                         optionLabel(options) as NSString,
+                         wins, totalNodes, totalSeconds))
+        }
+        fflush(stdout)
+        return 0
+    }
+
+    // MARK: 본 감사
+
+    private static func audit() -> Int32 {
+        setvbuf(stdout, nil, _IONBF, 0)
+        let challenges = CollectionCatalog.all.flatMap(\.challenges)
+        print("COLLECTION AUDIT — \(challenges.count) challenges")
+        var entries: [Entry] = []
+        var usedSeeds = Set<UInt64>()
+        var failures = 0
+
+        for (index, challenge) in challenges.enumerated() {
+            let begin = Date()
+            let attemptsAllowed = maxAttempts(for: challenge.kind, options: challenge.options)
+            var seed = challenge.seed
+            var solved = false
+            var nodes = 0
+            var attempts = 0
+            var verified = challenge.seed
+
+            for attempt in 0...attemptsAllowed {
+                attempts = attempt + 1
+                let candidate = challenge.seed &+ UInt64(attempt)
+                if candidate == 0 { continue }
+                if usedSeeds.contains(candidate) { continue }
+                let report = Solvability.solve(kind: challenge.kind, seed: candidate,
+                                               options: challenge.options,
+                                               nodeLimit: attempt == 0
+                                                ? fullNodeLimit
+                                                : probeLimit(for: challenge.kind))
+                nodes += report.nodes
+                if report.solved {
+                    // 빠른 한도에서 찾은 해는 전체 한도로 한 번 더 확인한다.
+                    if attempt > 0 {
+                        let verify = Solvability.solve(kind: challenge.kind,
+                                                       seed: candidate,
+                                                       options: challenge.options,
+                                                       nodeLimit: fullNodeLimit)
+                        nodes += verify.nodes
+                        guard verify.solved else { continue }
+                    }
+                    solved = true
+                    seed = candidate
+                    verified = candidate
+                    break
+                }
+                if attempt >= attemptsAllowed { break }
+            }
+
+            if solved { usedSeeds.insert(seed) }
+            let seconds = Date().timeIntervalSince(begin)
+            let entry = Entry(id: challenge.id, kind: challenge.kind,
+                              options: challenge.options,
+                              originalSeed: challenge.seed,
+                              verifiedSeed: verified, solved: solved,
+                              attempts: attempts, nodes: nodes, seconds: seconds)
+            entries.append(entry)
+            if !solved { failures += 1 }
+            print(String(format: "[%2d/%2d] %-24@ %-9@ %@  seed %llu%@  tries %d  nodes %d  %.2fs",
+                         index + 1, challenges.count,
+                         challenge.id as NSString,
+                         challenge.kind.rawValue as NSString,
+                         (solved ? "WIN " : "FAIL") as NSString,
+                         verified,
+                         (verified == challenge.seed ? " (original)" : " (replaced)") as NSString,
+                         attempts, nodes, seconds))
+            fflush(stdout)
+            if (index + 1) % 10 == 0 { writeJSON(entries) }
+        }
+
+        print("")
+        print("RESULT — solved \(entries.count - failures)/\(entries.count), failures \(failures)")
+        writeOverrides(entries)
+        return failures == 0 ? 0 : 1
+    }
+
+    private static func optionLabel(_ options: GameOptions) -> String {
+        if options.spiderSuits != 1 { return "spider\(options.spiderSuits)" }
+        if options.klondikeDraw == 3 { return "draw3" }
+        return ""
+    }
+
+    private static func writeOverrides(_ entries: [Entry]) {
+        let changed = entries.filter { $0.solved && $0.verifiedSeed != $0.originalSeed }
+        print("VERIFIED SEEDS (\(entries.filter(\.solved).count)/\(entries.count)) — replaced \(changed.count)")
+        print("static let verifiedSeeds: [String: UInt64] = [")
+        for entry in entries where entry.solved {
+            print("    \"\(entry.id)\": \(entry.verifiedSeed),")
+        }
+        print("]")
+
+        writeJSON(entries)
+    }
+
+    private static func writeJSON(_ entries: [Entry]) {
+        let json: [[String: Any]] = entries.map { entry in
+            [
+                "id": entry.id,
+                "kind": entry.kind.rawValue,
+                "draw": entry.options.klondikeDraw,
+                "suits": entry.options.spiderSuits,
+                "originalSeed": String(entry.originalSeed),
+                "verifiedSeed": String(entry.verifiedSeed),
+                "solved": entry.solved,
+                "attempts": entry.attempts,
+                "nodes": entry.nodes,
+                "seconds": entry.seconds,
+            ]
+        }
+        let url = URL(fileURLWithPath: "docs/collection-seeds.json")
+        if let data = try? JSONSerialization.data(withJSONObject: json,
+                                                  options: [.prettyPrinted, .sortedKeys]) {
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try? data.write(to: url)
+        }
+    }
+}

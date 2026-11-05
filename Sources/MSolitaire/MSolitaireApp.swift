@@ -25,6 +25,12 @@ struct MSolitaireApp: App {
             let code = MainActor.assumeIsolated { SelfTest.bench() }
             exit(code)
         }
+        if args.contains("--audit-collections") || args.contains("--audit-probe")
+            || args.contains("--solve-one") || args.contains("--print-deal")
+            || args.contains("--scan") || args.contains("--layout-scan")
+            || args.contains("--list-challenges") {
+            exit(CollectionAudit.run(args))
+        }
         _controller = StateObject(wrappedValue: GameController())
     }
 
