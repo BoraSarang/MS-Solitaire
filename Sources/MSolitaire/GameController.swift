@@ -477,6 +477,7 @@ final class GameController: ObservableObject {
         case .collection:
             showCollections = true
         case .daily, .event:
+            dailyReturnDay = summary.id
             showDaily = true
         }
     }
@@ -488,6 +489,28 @@ final class GameController: ObservableObject {
     // MARK: 오늘의 도전·이벤트
 
     var today: String { DailyClock.todayKey() }
+
+    /// 결과 패널에서 오늘의 도전으로 돌아올 때 다시 열 날짜(일일·이벤트).
+    var dailyReturnDay: String?
+
+    /// 날짜 선택 범위의 시작 — 지난달 1일.
+    var dailyWindowStart: String {
+        DailyClock.addMonths(DailyClock.startOfMonth(today), by: -1)
+    }
+
+    /// 오늘까지, 그리고 지난달 1일부터만 플레이할 수 있다.
+    func canPlayDaily(day: String) -> Bool {
+        day >= dailyWindowStart && day <= today
+    }
+
+    func dailyStars(on day: String) -> Int {
+        dailyState.dailyStars(on: day)
+            + (dailyState.eventResult(day: day)?.stars ?? 0)
+    }
+
+    func dailySummary(on day: String) -> DailyDaySummary {
+        dailyState.summary(on: day)
+    }
 
     func dailyChallenge(kind: GameKind, day: String? = nil) -> DailyChallenge {
         DailyChallenge.make(day: day ?? today, kind: kind)
@@ -512,6 +535,10 @@ final class GameController: ObservableObject {
     func startDaily(kind newKind: GameKind, day requestedDay: String? = nil,
                     practice: Bool = false) {
         let day = requestedDay ?? today
+        guard canPlayDaily(day: day) else {
+            showMessage(L("msg.daily.range"))
+            return
+        }
         let challenge = DailyChallenge.make(day: day, kind: newKind)
         if isActiveDaily(kind: newKind, day: day) {
             showMessage(L("msg.challenge.inprogress"))
@@ -519,6 +546,7 @@ final class GameController: ObservableObject {
             return
         }
 
+        let isPast = day < today
         let abandoned = abandonActiveChallenge()
         var isPractice = practice
         let recorded = dailyState.dailyResult(day: day, kind: newKind) != nil
@@ -528,11 +556,13 @@ final class GameController: ObservableObject {
                        seed: challenge.seed, options: challenge.options,
                        ranked: !isPractice)
         if recorded && !practice {
-            showMessage(L("msg.daily.already"))
+            showMessage(L(isPast ? "msg.daily.already.past" : "msg.daily.already"))
         } else if abandoned {
             showMessage(L("msg.challenge.abandoned"))
+        } else if isPractice {
+            showMessage(L("msg.daily.practice"))
         } else {
-            showMessage(isPractice ? L("msg.daily.practice") : L("msg.daily.started"))
+            showMessage(L(isPast ? "msg.daily.started.past" : "msg.daily.started"))
         }
         showDaily = false
         SoundPlayer.shared.play(.deal)
@@ -540,6 +570,10 @@ final class GameController: ObservableObject {
 
     func startEvent(day requestedDay: String? = nil, practice: Bool = false) {
         let day = requestedDay ?? today
+        guard canPlayDaily(day: day) else {
+            showMessage(L("msg.daily.range"))
+            return
+        }
         let event = DailyEvent.make(day: day)
         if isActiveEvent(day: day) {
             showMessage(L("msg.challenge.inprogress"))
@@ -547,6 +581,7 @@ final class GameController: ObservableObject {
             return
         }
 
+        let isPast = day < today
         let abandoned = abandonActiveChallenge()
         var isPractice = practice
         let recorded = dailyState.eventResult(day: day) != nil
@@ -556,11 +591,13 @@ final class GameController: ObservableObject {
                        seed: event.seed, options: event.options,
                        ranked: !isPractice)
         if recorded && !practice {
-            showMessage(L("msg.event.already"))
+            showMessage(L(isPast ? "msg.event.already.past" : "msg.event.already"))
         } else if abandoned {
             showMessage(L("msg.challenge.abandoned"))
+        } else if isPractice {
+            showMessage(L("msg.event.practice"))
         } else {
-            showMessage(isPractice ? L("msg.event.practice") : L("msg.event.started"))
+            showMessage(L(isPast ? "msg.event.started.past" : "msg.event.started"))
         }
         showDaily = false
         SoundPlayer.shared.play(.deal)
@@ -683,9 +720,7 @@ final class GameController: ObservableObject {
     }
 
     var dailyStarsToday: Int {
-        let day = today
-        return dailyState.dailyStars(on: day)
-            + (dailyState.eventResult(day: day)?.stars ?? 0)
+        dailyStars(on: today)
     }
 
     var dailyStarsPossible: Int { 18 }
@@ -1212,6 +1247,7 @@ final class GameController: ObservableObject {
             storeChallengeResult(active: active, result: result)
         }
         lastChallengeSummary = ChallengeSummary(mode: active.mode,
+                                                id: active.id,
                                                 kind: active.gameKind,
                                                 title: title,
                                                 labelKey: labelKey,

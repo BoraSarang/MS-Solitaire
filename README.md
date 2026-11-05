@@ -52,12 +52,12 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.4.1 — all five games playable, plus daily challenges, a rotating daily event, the Star Club
-(20 levels, 6 tables, 6 card backs, 18 badges), collections (5 game + 8 mixed, 80 challenges),
-restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations,
-and synthesized sound effects.
-Rules tests 27/27, headless UI/state self-test 305/305, 31 reference screenshots.
-The packaged app is installed at `~/Applications/MS-Solitaire.app` (v0.4.1, build 5).
+v0.4.3 — all five games playable, plus daily challenges with a date picker (last month through today),
+a rotating daily event, the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
+collections (5 game + 8 mixed, 80 challenges), restart-the-same-deal, return-to-challenge-list,
+auto-move/auto-clear, card animations, and synthesized sound effects.
+Rules tests 29/29, headless UI/state self-test 332/332, 34 reference screenshots.
+The packaged app is installed at `~/Applications/MS-Solitaire.app` (v0.4.3, build 7).
 
 ## Install
 

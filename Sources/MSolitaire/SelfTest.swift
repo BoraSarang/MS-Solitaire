@@ -105,6 +105,16 @@ enum SelfTest {
         controller.restoreProgress(stats: stats, daily: daily, achievements: achievements)
 
         emit("daily-ko", DailyView(controller: controller))
+        emit("daily-past-ko",
+             DailyView(controller: controller,
+                       initialDay: controller.dailyWindowStart))
+        emit("daily-calendar-ko",
+             DailyCalendarView(controller: controller,
+                               selectedDay: .constant(today),
+                               isPresented: .constant(true))
+                .environment(\.colorScheme, .light)
+                .background(Color.white)
+                .frame(width: 340))
         emit("starclub-ko", StarClubView(controller: controller))
 
         // 컬렉션 진행 데이터(게임별 3판, 혼합 2판).
@@ -141,6 +151,13 @@ enum SelfTest {
 
         controller.settings.language = .en
         emit("daily-en", DailyView(controller: controller))
+        emit("daily-calendar-en",
+             DailyCalendarView(controller: controller,
+                               selectedDay: .constant(today),
+                               isPresented: .constant(true))
+                .environment(\.colorScheme, .light)
+                .background(Color.white)
+                .frame(width: 340))
         emit("starclub-en", StarClubView(controller: controller))
         emit("collections-en", CollectionsView(controller: controller))
 
@@ -148,12 +165,12 @@ enum SelfTest {
         controller.settings.language = .ko
         controller.settings.table = "green"
         controller.settings.back = "lattice"
-        controller.startDaily(kind: .freeCell, day: DailyClock.offset(today, by: 1))
+        controller.startDaily(kind: .freeCell, day: DailyClock.offset(today, by: -15))
         emit("banner-ko", RootView(controller: controller)
                 .frame(width: Metrics.windowW, height: Metrics.windowH))
 
         // 도전 결과 패널(별 3개 중 달성한 만큼 표시).
-        controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: 2))
+        controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: -16))
         clear(controller.game)
         for (position, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
             put(controller.game, .foundation, position,
@@ -282,6 +299,7 @@ enum SelfTest {
         checkAchievements()
         checkDailyFlow()
         checkDailyWin()
+        checkDailyCalendar()
         checkCollections()
         checkCollectionFlow()
         checkCollectionPersistence()
@@ -817,8 +835,18 @@ enum SelfTest {
 
     private static func checkDailyFlow() {
         let controller = GameController()
-        let day = "2031-05-20"
-        let eventDay = "2031-05-21"
+        let today = DailyClock.todayKey()
+        let day = DailyClock.offset(today, by: -1)
+        let eventDay = DailyClock.offset(today, by: -2)
+
+        expect(controller.canPlayDaily(day: today), "오늘 날짜 플레이 가능")
+        expect(!controller.canPlayDaily(day: DailyClock.offset(today, by: 1)),
+               "미래 날짜 차단")
+        expect(controller.canPlayDaily(day: controller.dailyWindowStart),
+               "지난달 1일 플레이 가능")
+        expect(!controller.canPlayDaily(
+                day: DailyClock.offset(controller.dailyWindowStart, by: -1)),
+               "지난달 이전 날짜 차단")
 
         controller.startDaily(kind: .klondike, day: day)
         expect(controller.activeChallenge?.mode == .daily, "일일 도전 시작")
@@ -864,7 +892,8 @@ enum SelfTest {
 
     private static func checkDailyWin() {
         let controller = GameController()
-        let day = "2033-02-10"
+        // checkDailyFlow가 쓰지 않은 날짜(같은 창 안)에서 순위전으로 시작한다.
+        let day = DailyClock.offset(DailyClock.todayKey(), by: -3)
         let kind = GameKind.klondike
 
         controller.startDaily(kind: kind, day: day)
@@ -896,6 +925,58 @@ enum SelfTest {
         controller.returnToChallengeList()
         expect(controller.showDaily, "일일 결과에서 목록으로 복귀")
         expect(!controller.showWin, "일일 결과 패널 닫힘")
+    }
+
+    // MARK: v0.4.3 날짜 선택 달력
+
+    private static func checkDailyCalendar() {
+        let controller = GameController()
+        let today = DailyClock.todayKey()
+
+        let monthStart = DailyClock.startOfMonth(today)
+        let days = DailyClock.days(inMonthOf: today)
+        expect(days.first == monthStart, "달 시작일")
+        expect((28...31).contains(days.count), "달 날짜 수", "\(days.count)")
+        expect(days.allSatisfy { $0.hasPrefix(String(monthStart.prefix(7))) },
+               "같은 달 날짜만")
+        let index = DailyClock.weekdayIndex(today)
+        expect((0..<7).contains(index), "요일 인덱스", "\(index)")
+
+        let previous = DailyClock.addMonths(monthStart, by: -1)
+        expect(previous < monthStart, "이전 달 이동")
+        expect(DailyClock.addMonths(monthStart, by: 1) > monthStart, "다음 달 이동")
+        expect(!DailyClock.monthDisplay(monthStart).isEmpty, "달 이름 표시")
+
+        var state = DailyState()
+        let day = DailyClock.offset(today, by: -1)
+        expect(state.summary(on: day).status == .none, "기록 없음 상태")
+        let met = [true, false, false]
+        state.recordDaily(day: day, kind: .klondike,
+                          result: DailyResult(outcome: .won, score: 100,
+                                              time: 10, moves: 5, met: met))
+        expect(state.summary(on: day).wins == 1, "승리 집계")
+        expect(state.summary(on: day).status == .partial, "일부 승리 상태")
+        expect(state.summary(on: day).passed, "패스 표시")
+        for kind in GameKind.allCases.dropFirst() {
+            state.recordDaily(day: day, kind: kind,
+                              result: DailyResult(outcome: .won, score: 100,
+                                                  time: 10, moves: 5, met: met))
+        }
+        expect(state.summary(on: day).played == 5, "다섯 게임 집계")
+        expect(state.summary(on: day).status == .cleared, "전부 클리어 상태")
+
+        let lost = DailyClock.offset(today, by: -2)
+        state.recordDaily(day: lost, kind: .spider,
+                          result: DailyResult(outcome: .lost, score: 10,
+                                              time: 20, moves: 8, met: met))
+        expect(state.summary(on: lost).status == .attempted, "도전함 상태")
+        expect(!state.summary(on: lost).passed, "패배는 패스 아님")
+
+        controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: 1))
+        expect(controller.activeChallenge == nil, "미래 날짜 시작 차단")
+        controller.startDaily(kind: .klondike,
+                              day: DailyClock.offset(controller.dailyWindowStart, by: -1))
+        expect(controller.activeChallenge == nil, "범위 이전 날짜 시작 차단")
     }
 
     // MARK: v0.4 자동 이동·자동 클리어
@@ -1269,7 +1350,7 @@ enum SelfTest {
                "빈 achievements.json 허용")
 
         let controller = GameController()
-        let day = "2032-01-05"
+        let day = DailyClock.offset(DailyClock.todayKey(), by: -2)
         controller.startDaily(kind: .spider, day: day)
         controller.saveNow()
         let restored = GameController()

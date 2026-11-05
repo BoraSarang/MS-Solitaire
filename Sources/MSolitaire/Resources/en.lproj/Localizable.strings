@@ -153,7 +153,7 @@
 "help.tripeaks.title" = "TriPeaks";
 "help.tripeaks.body" = "Clear a card one rank above or below the waste. King and Ace connect. You get one pass through the stock, and longer streaks score more.";
 "help.daily.title" = "Daily Challenges & Star Club";
-"help.daily.body" = "Every game has a fixed daily deal with three goals and three stars. One ranked attempt is recorded per game each day; replays are practice. Today's Event is a rotating special deal. Stars raise your Star Club level and unlock tables, card backs, and badges.";
+"help.daily.body" = "Every game has a fixed daily deal with three goals and three stars. Open the date picker to play any day from the 1st of last month through today; the calendar dots show each day's progress. One ranked attempt is recorded per game each day; replays are practice. Today's Event is a rotating special deal. Stars raise your Star Club level and unlock tables, card backs, and badges.";
 "help.collections.title" = "Collections";
 "help.collections.body" = "Each game collection holds eight fixed deals, and each mixed collection holds five deals across all games. Challenges are replayable and keep your best result: beat a deal for its crown, and every goal you meet adds a star. Mixed collections unlock as your Star Club level rises.";
 "help.auto.title" = "Auto-move & auto-clear";
@@ -177,8 +177,20 @@
 "daily.title" = "Daily Challenges";
 "daily.games" = "Games";
 "daily.attempts.note" = "One ranked attempt per game each day";
-"daily.practice.note" = "Replays are practice and do not change today's stars.";
+"daily.practice.note" = "Replays are practice and do not change that day's stars.";
 "daily.stars.today" = "stars";
+"daily.stars.date" = "for this day";
+"daily.today" = "Today";
+"daily.range.note" = "Pick any date from the 1st of last month through today.";
+"daily.calendar.title" = "Choose a date";
+"daily.calendar.summary" = "Won %d/5 · %d stars";
+"daily.calendar.dayHelp" = "%@ · won %d/5 · %d stars";
+"daily.pass.none" = "Not played";
+"daily.pass.attempted" = "Tried";
+"daily.pass.partial" = "Won %d/5";
+"daily.pass.partial.legend" = "Some wins";
+"daily.pass.cleared" = "All cleared";
+"daily.pass.locked" = "Not available";
 "daily.streak" = "Streak %d days";
 "daily.streak.short" = "%d days";
 "daily.chip.streak" = "%d-day streak";
@@ -205,11 +217,16 @@
 "msg.challenge.abandoned" = "Challenge forfeited.";
 "msg.challenge.inprogress" = "That challenge is already in progress.";
 "msg.daily.already" = "Today's ranked attempt is done — practice deal.";
+"msg.daily.already.past" = "That day's ranked attempt is done — practice deal.";
 "msg.daily.practice" = "Practice deal.";
 "msg.daily.started" = "Daily challenge started.";
+"msg.daily.started.past" = "Past daily challenge started.";
+"msg.daily.range" = "You can play dates from the 1st of last month through today.";
 "msg.event.already" = "Today's event is done — practice deal.";
+"msg.event.already.past" = "That day's event is done — practice deal.";
 "msg.event.practice" = "Event practice deal.";
 "msg.event.started" = "Today's event started.";
+"msg.event.started.past" = "Past event started.";
 "msg.progress.reset" = "All progress reset.";
 
 "event.title.0" = "Golden Hour";

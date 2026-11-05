@@ -50,6 +50,58 @@ enum DailyClock {
         Int(day.split(separator: "-").last ?? "0") ?? 0
     }
 
+    // MARK: 달력 이동
+
+    /// 해당 날짜가 속한 달의 1일.
+    static func startOfMonth(_ day: String, calendar: Calendar = .current) -> String {
+        guard let date = date(from: day, calendar: calendar),
+              let interval = calendar.dateInterval(of: .month, for: date) else { return day }
+        return dayKey(for: interval.start, calendar: calendar)
+    }
+
+    /// 달 단위 이동. 결과는 이동한 달의 1일이다.
+    static func addMonths(_ day: String, by months: Int,
+                          calendar: Calendar = .current) -> String {
+        guard let date = date(from: day, calendar: calendar),
+              let moved = calendar.date(byAdding: .month, value: months, to: date) else {
+            return day
+        }
+        return startOfMonth(dayKey(for: moved, calendar: calendar), calendar: calendar)
+    }
+
+    /// 해당 달의 모든 날짜(1일…말일).
+    static func days(inMonthOf day: String, calendar: Calendar = .current) -> [String] {
+        guard let date = date(from: day, calendar: calendar),
+              let range = calendar.range(of: .day, in: .month, for: date) else { return [] }
+        let first = startOfMonth(day, calendar: calendar)
+        return range.map { offset(first, by: $0 - 1, calendar: calendar) }
+    }
+
+    /// 월요일=0 … 일요일=6.
+    static func weekdayIndex(_ day: String, calendar: Calendar = .current) -> Int {
+        guard let date = date(from: day, calendar: calendar) else { return 0 }
+        return (calendar.component(.weekday, from: date) + 5) % 7
+    }
+
+    /// 월요일부터 일요일까지의 짧은 요일 이름.
+    static func weekdaySymbols(code: String = L10n.shared.code,
+                               calendar: Calendar = .current) -> [String] {
+        var cal = calendar
+        cal.locale = Locale(identifier: code == "ko" ? "ko_KR" : "en_US")
+        let symbols = cal.shortWeekdaySymbols
+        guard symbols.count == 7 else { return ["M", "T", "W", "T", "F", "S", "S"] }
+        return (1...7).map { symbols[$0 % 7] }
+    }
+
+    /// `2026년 11월` / `November 2026`.
+    static func monthDisplay(_ day: String, code: String = L10n.shared.code) -> String {
+        guard let date = date(from: day) else { return day }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: code == "ko" ? "ko_KR" : "en_US")
+        formatter.dateFormat = code == "ko" ? "yyyy년 M월" : "MMMM yyyy"
+        return formatter.string(from: date)
+    }
+
     /// 날짜+게임으로 만드는 안정적인 시드(FNV-1a 64).
     static func seed(_ text: String) -> UInt64 {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
@@ -286,6 +338,39 @@ struct DailyResult: Codable, Equatable, Sendable {
     }
 }
 
+/// 달력에 표시할 하루치 진행 상태.
+enum DailyDayStatus: String, Sendable {
+    /// 아무 기록 없음.
+    case none
+    /// 도전했지만 이긴 판이 없음.
+    case attempted
+    /// 일부 게임만 이김.
+    case partial
+    /// 다섯 게임을 모두 이김.
+    case cleared
+}
+
+struct DailyDaySummary: Equatable, Sendable {
+    let day: String
+    /// 기록이 있는 게임 수(0…5).
+    let played: Int
+    /// 이긴 게임 수(0…5).
+    let wins: Int
+    /// 게임 + 이벤트에서 얻은 별.
+    let stars: Int
+    let eventPlayed: Bool
+    let eventWon: Bool
+
+    var status: DailyDayStatus {
+        if played == 0 && !eventPlayed { return .none }
+        if wins == GameKind.allCases.count { return .cleared }
+        if wins > 0 { return .partial }
+        return .attempted
+    }
+
+    var passed: Bool { wins > 0 || eventWon }
+}
+
 struct DailyState: Codable, Equatable, Sendable {
     /// 키: `yyyy-MM-dd|kind`.
     var daily: [String: DailyResult] = [:]
@@ -328,6 +413,18 @@ struct DailyState: Codable, Equatable, Sendable {
         GameKind.allCases.reduce(0) { total, kind in
             total + (dailyResult(day: day, kind: kind)?.stars ?? 0)
         }
+    }
+
+    func summary(on day: String) -> DailyDaySummary {
+        let results = GameKind.allCases.compactMap { dailyResult(day: day, kind: $0) }
+        let event = eventResult(day: day)
+        return DailyDaySummary(
+            day: day,
+            played: results.count,
+            wins: results.filter { $0.outcome == .won }.count,
+            stars: results.reduce(0) { $0 + $1.stars } + (event?.stars ?? 0),
+            eventPlayed: event != nil,
+            eventWon: event?.outcome == .won)
     }
 
     var totalStars: Int {
@@ -413,6 +510,8 @@ struct ActiveChallenge: Codable, Equatable, Sendable {
 
 struct ChallengeSummary: Equatable, Sendable {
     let mode: ChallengeMode
+    /// 일일·이벤트는 날짜, 컬렉션은 도전 id.
+    let id: String
     let kind: GameKind
     let title: String
     let labelKey: String

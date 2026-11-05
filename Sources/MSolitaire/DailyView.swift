@@ -9,8 +9,21 @@ struct DailyView: View {
 
     private let gold = Color(hex: "#B8860B")
 
-    private var day: String { controller.today }
+    /// 달력에서 고른 날짜. 범위(지난달 1일~오늘)를 벗어나면 화면에 들어올 때 오늘로 맞춘다.
+    @State private var selectedDay: String
+    @State private var showCalendar = false
+
+    init(controller: GameController, initialDay: String? = nil) {
+        _controller = ObservedObject(wrappedValue: controller)
+        _selectedDay = State(initialValue: initialDay
+            ?? controller.dailyReturnDay
+            ?? DailyClock.todayKey())
+    }
+
+    private var day: String { selectedDay }
     private var event: DailyEvent { DailyEvent.make(day: day) }
+    private var isToday: Bool { day == controller.today }
+    private var summary: DailyDaySummary { controller.dailySummary(on: day) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,38 +45,97 @@ struct DailyView: View {
                         gameRow(kind)
                     }
                 }
-                Text(L("daily.practice.note"))
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("daily.range.note"))
+                    Text(L("daily.practice.note"))
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 22)
             .padding(.bottom, 20)
         }
         .frame(width: 760, height: 660)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            if !controller.canPlayDaily(day: selectedDay) {
+                selectedDay = controller.today
+            }
+            controller.dailyReturnDay = nil
+        }
     }
 
     // MARK: 머리말
 
     private var header: some View {
         HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(L("daily.title"))
                     .font(.system(size: 20, weight: .bold))
-                Text(DailyClock.display(day: day))
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 6) {
+                    dayStepButton(system: "chevron.left",
+                                  enabled: controller.canPlayDaily(
+                                    day: DailyClock.offset(day, by: -1))) {
+                        selectedDay = DailyClock.offset(day, by: -1)
+                    }
+
+                    Button {
+                        showCalendar = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(DailyClock.display(day: day))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Image(systemName: "calendar")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 9)
+                        .frame(height: 24)
+                        .background(Capsule().fill(Color.secondary.opacity(0.10)))
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("daily.calendar.title"))
+                    .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
+                        DailyCalendarView(controller: controller,
+                                          selectedDay: $selectedDay,
+                                          isPresented: $showCalendar)
+                    }
+
+                    dayStepButton(system: "chevron.right",
+                                  enabled: controller.canPlayDaily(
+                                    day: DailyClock.offset(day, by: 1))) {
+                        selectedDay = DailyClock.offset(day, by: 1)
+                    }
+
+                    if !isToday {
+                        Button {
+                            selectedDay = controller.today
+                        } label: {
+                            Text(L("daily.today"))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Palette.chromeLine)
+                                .padding(.horizontal, 8)
+                                .frame(height: 22)
+                                .background(Capsule().fill(Palette.chromeLine.opacity(0.14)))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    passChip
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
             HStack(spacing: 5) {
                 Image(systemName: "star.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(gold)
-                Text("\(controller.dailyStarsToday)/\(controller.dailyStarsPossible)")
+                Text("\(controller.dailyStars(on: day))/\(controller.dailyStarsPossible)")
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                Text(L("daily.stars.today"))
+                Text(L(isToday ? "daily.stars.today" : "daily.stars.date"))
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
@@ -98,8 +170,42 @@ struct DailyView: View {
             .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, 22)
-        .padding(.top, 18)
-        .padding(.bottom, 12)
+        .padding(.top, 16)
+        .padding(.bottom, 10)
+    }
+
+    private func dayStepButton(system: String, enabled: Bool,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: system)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.35))
+                .frame(width: 18, height: 20)
+                .background(Circle().fill(Color.secondary.opacity(enabled ? 0.10 : 0.04)))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+
+    private var passChip: some View {
+        let text: String
+        let color: Color
+        switch summary.status {
+        case .none:
+            text = L("daily.pass.none"); color = .secondary
+        case .attempted:
+            text = L("daily.pass.attempted"); color = Palette.danger
+        case .partial:
+            text = LF("daily.pass.partial", summary.wins); color = gold
+        case .cleared:
+            text = L("daily.pass.cleared"); color = Color(hex: "#2E7D4F")
+        }
+        return Text(text)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(Capsule().fill(color.opacity(0.11)))
     }
 
     // MARK: 오늘의 이벤트
@@ -173,10 +279,10 @@ struct DailyView: View {
     // MARK: 게임별 도전
 
     private func gameRow(_ kind: GameKind) -> some View {
-        let challenge = controller.dailyChallenge(kind: kind)
+        let challenge = controller.dailyChallenge(kind: kind, day: day)
         let result = controller.dailyState.dailyResult(day: day, kind: kind)
         let met = result?.met ?? [false, false, false]
-        let streak = controller.dailyState.displayStreak(kind: kind, today: day)
+        let streak = controller.dailyState.displayStreak(kind: kind, today: controller.today)
         let active = controller.isActiveDaily(kind: kind, day: day)
 
         return HStack(alignment: .center, spacing: 14) {
@@ -330,5 +436,190 @@ struct DailyView: View {
         case 1: return gold.opacity(0.34)
         default: return Color.secondary.opacity(0.32)
         }
+    }
+}
+
+// MARK: - 날짜 선택 달력
+
+/// 지난달 1일부터 오늘까지 고를 수 있는 작은 달력.
+/// 날짜마다 승리 진행을 점으로 표시하고, 고르면 그 날짜의 도전 목록으로 돌아간다.
+struct DailyCalendarView: View {
+    @ObservedObject var controller: GameController
+    @Binding var selectedDay: String
+    @Binding var isPresented: Bool
+
+    @State private var month: String
+
+    private let gold = Color(hex: "#B8860B")
+
+    init(controller: GameController, selectedDay: Binding<String>,
+         isPresented: Binding<Bool>) {
+        self.controller = controller
+        _selectedDay = selectedDay
+        _isPresented = isPresented
+        _month = State(initialValue: DailyClock.startOfMonth(selectedDay.wrappedValue))
+    }
+
+    private var earliestMonth: String {
+        DailyClock.startOfMonth(controller.dailyWindowStart)
+    }
+
+    private var latestMonth: String {
+        DailyClock.startOfMonth(controller.today)
+    }
+
+    private var days: [String] { DailyClock.days(inMonthOf: month) }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                monthButton(system: "chevron.left", delta: -1)
+
+                Text(DailyClock.monthDisplay(month))
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(minWidth: 108)
+
+                monthButton(system: "chevron.right", delta: 1)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    selectedDay = controller.today
+                    month = DailyClock.startOfMonth(controller.today)
+                    isPresented = false
+                } label: {
+                    Text(L("daily.today"))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.chromeLine)
+                        .padding(.horizontal, 8)
+                        .frame(height: 20)
+                        .background(Capsule().fill(Palette.chromeLine.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 0) {
+                ForEach(DailyClock.weekdaySymbols(), id: \.self) { symbol in
+                    Text(symbol)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3),
+                                     count: 7),
+                      spacing: 3) {
+                ForEach(0..<DailyClock.weekdayIndex(days.first ?? month), id: \.self) { _ in
+                    Color.clear.frame(height: 32)
+                }
+                ForEach(days, id: \.self) { day in
+                    dayCell(day)
+                }
+            }
+
+            Divider()
+
+            HStack(spacing: 10) {
+                legendDot(color: gold, label: L("daily.pass.cleared"))
+                legendDot(color: gold.opacity(0.5), label: L("daily.pass.partial.legend"))
+                legendDot(color: Color.secondary.opacity(0.4),
+                          label: L("daily.pass.attempted"))
+                Spacer(minLength: 2)
+                Text(LF("daily.calendar.summary",
+                        controller.dailySummary(on: selectedDay).wins,
+                        controller.dailySummary(on: selectedDay).stars))
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .frame(width: 326)
+    }
+
+    private func monthButton(system: String, delta: Int) -> some View {
+        let target = DailyClock.addMonths(month, by: delta)
+        let enabled = target >= earliestMonth && target <= latestMonth
+        return Button {
+            month = target
+        } label: {
+            Image(systemName: system)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.35))
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Color.secondary.opacity(enabled ? 0.10 : 0.04)))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+
+    private func dayCell(_ day: String) -> some View {
+        let summary = controller.dailySummary(on: day)
+        let enabled = controller.canPlayDaily(day: day)
+        let selected = day == selectedDay
+        let today = day == controller.today
+
+        return Button {
+            guard enabled else { return }
+            selectedDay = day
+            isPresented = false
+        } label: {
+            VStack(spacing: 2) {
+                Text("\(DailyClock.dayOfMonth(day))")
+                    .font(.system(size: 11,
+                                  weight: today || selected ? .bold : .regular,
+                                  design: .rounded))
+                    .foregroundStyle(textColor(enabled: enabled, selected: selected))
+                Circle()
+                    .fill(statusColor(summary.status, enabled: enabled))
+                    .frame(width: 4, height: 4)
+                    .opacity(summary.status == .none ? 0 : 1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(selected ? Palette.chromeLine.opacity(0.85) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(today && !selected ? Palette.chromeLine.opacity(0.55)
+                                              : Color.clear,
+                            lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .help(helpText(day, summary: summary, enabled: enabled))
+    }
+
+    private func textColor(enabled: Bool, selected: Bool) -> Color {
+        if selected { return Palette.darkInk }
+        return enabled ? .primary : Color.secondary.opacity(0.32)
+    }
+
+    private func statusColor(_ status: DailyDayStatus, enabled: Bool) -> Color {
+        guard enabled else { return Color.secondary.opacity(0.15) }
+        switch status {
+        case .none: return .clear
+        case .attempted: return Color.secondary.opacity(0.42)
+        case .partial: return gold.opacity(0.55)
+        case .cleared: return gold
+        }
+    }
+
+    private func legendDot(color: Color, label: String) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(color).frame(width: 5, height: 5)
+            Text(label)
+                .font(.system(size: 8))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func helpText(_ day: String, summary: DailyDaySummary,
+                          enabled: Bool) -> String {
+        guard enabled else { return L("daily.pass.locked") }
+        return LF("daily.calendar.dayHelp", DailyClock.display(day: day),
+                  summary.wins, summary.stars)
     }
 }
