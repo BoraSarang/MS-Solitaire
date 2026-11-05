@@ -235,7 +235,10 @@ struct BoardView: View {
         }
 
         // 2) 스톡에서 새로 나온 카드: 스톡 위치 → 새 위치.
-        let appeared = new.cards.filter { !oldIDs.contains($0.card.id) }
+        // 피라미드의 스톡 맨 위 카드는 제자리에 새로 나타나므로 애니메이션에서 뺀다.
+        let appeared = new.cards.filter {
+            !oldIDs.contains($0.card.id) && $0.pile.kind != .stock
+        }
         let fromStock = appeared.filter {
             $0.pile.kind == .waste || (controller.kind == .spider && $0.pile.kind == .tableau)
         }

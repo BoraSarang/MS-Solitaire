@@ -149,7 +149,7 @@
 "help.spider.title" = "Spider";
 "help.spider.body" = "Build downward in any suit, but only same-suit runs move together. Complete a same-suit King-to-Ace run to remove it. Deal ten more cards five times; every column must be filled first. Score starts at 500.";
 "help.pyramid.title" = "Pyramid";
-"help.pyramid.body" = "Remove pairs that add up to 13. A King is removed alone. Only uncovered cards and the top of the waste can be used. You get three passes through the stock.";
+"help.pyramid.body" = "Remove pairs that add up to 13. A King is removed alone. You can use uncovered cards, the top of the waste, and the top of the stock. The stock top can pair with the waste top too (select the other card first, then tap the stock). You get three passes through the stock.";
 "help.tripeaks.title" = "TriPeaks";
 "help.tripeaks.body" = "Clear a card one rank above or below the waste. King and Ace connect. You get one pass through the stock, and longer streaks score more.";
 "help.daily.title" = "Daily Challenges & Star Club";

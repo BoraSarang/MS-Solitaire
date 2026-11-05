@@ -505,11 +505,11 @@ struct CollectionDetailView: View {
                 controller.startCollectionChallenge(id: challenge.id)
             } label: {
                 Text(result == nil ? L("action.play") : L("action.replay"))
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 10)
-                    .frame(height: 22)
-                    .background(Capsule().fill(Color(hex: collection.accentHex).opacity(0.92)))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.ink(onHex: collection.accentHex))
+                    .padding(.horizontal, 12)
+                    .frame(height: 24)
+                    .background(Capsule().fill(Color(hex: collection.accentHex).opacity(0.95)))
             }
             .buttonStyle(.plain)
         }

@@ -161,16 +161,19 @@ struct BoardLayout {
             }
         }
 
-        // 웨이스트는 최대 3장만 펼쳐 보인다.
+        // 1장 모드는 맨 위 1장만, 3장 모드는 이번에 넘긴 최대 3장을 같은 간격으로 펼친다.
+        // (기준 rect를 고정해야 간격이 20→40처럼 누적되지 않는다.)
         let wasteCards = game.pile(waste)
         if !wasteCards.isEmpty {
-            let shown = Array(wasteCards.suffix(3))
+            let fanCount = game.options.klondikeDraw == 3 ? 3 : 1
+            let shown = Array(wasteCards.suffix(min(fanCount, wasteCards.count)))
             let base = wasteCards.count - shown.count
+            let origin = wasteRect
+            let fan = style(for: .klondike).wasteFan
             for (offset, card) in shown.enumerated() {
-                let x = wasteRect.minX + CGFloat(offset) * 20
-                let rect = CGRect(x: x, y: wasteRect.minY, width: Self.cardW, height: Self.cardH)
+                let rect = CGRect(x: origin.minX + CGFloat(offset) * fan, y: origin.minY,
+                                  width: Self.cardW, height: Self.cardH)
                 cards.append(CardSpot(pile: waste, index: base + offset, rect: rect, card: card, z: offset))
-                wasteRect = rect
             }
         }
 
@@ -283,6 +286,12 @@ struct BoardLayout {
                            width: Self.cardW, height: Self.cardH)
         slots.append(SlotSpot(pile: PileID(.stock, 0), rect: stockRect, symbol: nil))
         slots.append(SlotSpot(pile: PileID(.waste, 0), rect: wasteRect, symbol: nil))
+        // MS와 같이 스톡 맨 위 카드는 앞면으로 보이며 짝 대상이다.
+        if let top = game.topCard(PileID(.stock, 0)) {
+            cards.append(CardSpot(pile: PileID(.stock, 0),
+                                  index: game.count(PileID(.stock, 0)) - 1,
+                                  rect: stockRect, card: top, z: 950))
+        }
         if let top = game.topCard(PileID(.waste, 0)) {
             cards.append(CardSpot(pile: PileID(.waste, 0),
                                   index: game.count(PileID(.waste, 0)) - 1,

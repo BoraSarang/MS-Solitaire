@@ -153,7 +153,7 @@ struct DailyView: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
                 playButton(title: result == nil ? L("action.play") : L("action.practice"),
-                           tint: Color(hex: "#8C5A12")) {
+                           tint: Color(hex: "#8C5A12"), ink: .white) {
                     controller.startEvent(day: day)
                 }
             }
@@ -225,7 +225,7 @@ struct DailyView: View {
                     stars(result?.stars ?? 0)
                 }
                 playButton(title: result == nil ? L("action.play") : L("action.practice"),
-                           tint: Palette.chromeLine) {
+                           tint: Palette.chromeLine, ink: Palette.darkInk) {
                     controller.startDaily(kind: kind, day: day)
                 }
             }
@@ -292,15 +292,15 @@ struct DailyView: View {
             .background(Capsule().fill(color.opacity(0.10)))
     }
 
-    private func playButton(title: String, tint: Color,
+    private func playButton(title: String, tint: Color, ink: Color,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, 11)
-                .frame(height: 22)
-                .background(Capsule().fill(tint.opacity(0.9)))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ink)
+                .padding(.horizontal, 12)
+                .frame(height: 24)
+                .background(Capsule().fill(tint.opacity(0.95)))
         }
         .buttonStyle(.plain)
     }

@@ -762,7 +762,7 @@ final class GameController: ObservableObject {
         guard game.status == .playing else { return }
         hint = nil
         if pile.kind == .stock {
-            drawStock()
+            tapStock()
             return
         }
         switch kind {
@@ -773,7 +773,14 @@ final class GameController: ObservableObject {
     }
 
     func tapStock() {
-        drawStock()
+        // 피라미드는 다른 카드를 먼저 고른 뒤 스톡 맨 위를 누르면 짝을 맞춘다.
+        // 아무것도 고르지 않았거나 스톡이 비었으면 1장 넘긴다.
+        if kind == .pyramid, selection != nil,
+           let pyramid = game as? Pyramid, pyramid.isAvailable(PileID(.stock, 0)) {
+            pyramidTap(PileID(.stock, 0))
+        } else {
+            drawStock()
+        }
     }
 
     func doubleTap(pile: PileID, index: Int) {

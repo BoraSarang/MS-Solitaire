@@ -400,11 +400,11 @@ enum SelfTest {
             expect(layout.stockRect != .zero || kind == .freeCell, "\(kind.rawValue) 스톡 위치")
 
             if kind == .pyramid {
-                let xs = layout.cards.map(\.rect)
+                let xs = layout.cards.filter { $0.pile.kind == .pyramid }.map(\.rect)
                 let width = (xs.map(\.maxX).max() ?? 0) - (xs.map(\.minX).min() ?? 0)
                 expect(width >= 780, "피라미드 가로로 넓게 펼침", "\(Int(width))")
                 let bottom = layout.cards
-                    .filter { Pyramid.row(of: $0.pile.index) == 6 }
+                    .filter { $0.pile.kind == .pyramid && Pyramid.row(of: $0.pile.index) == 6 }
                     .sorted { $0.pile.index < $1.pile.index }
                 let separated = zip(bottom, bottom.dropFirst())
                     .allSatisfy { $0.rect.maxX <= $1.rect.minX + 0.5 }
@@ -416,7 +416,7 @@ enum SelfTest {
             case .klondike: expected = 28
             case .freeCell: expected = 52
             case .spider: expected = 54
-            case .pyramid: expected = 28
+            case .pyramid: expected = 29 // 28 + 앞면 스톡 맨 위 1장
             case .triPeaks: expected = 29 // 28 + 웨이스트 1장
             }
             expect(layout.cards.count == expected, "\(kind.rawValue) 표시 카드 수",
@@ -456,6 +456,19 @@ enum SelfTest {
         expect(controller.game.pile(stock).count == 23, "클론다이크 스톡 1장 넘김",
                "\(controller.game.pile(stock).count)")
         expect(controller.game.pile(waste).count == 1, "클론다이크 웨이스트 1장")
+        var layout = BoardLayout.make(game: controller.game, kind: .klondike)
+        expect(layout.cards.filter { $0.pile == waste }.count == 1,
+               "1장 모드는 웨이스트 1장만 표시")
+
+        controller.game.options.klondikeDraw = 3
+        controller.tapStock()
+        controller.bump()
+        layout = BoardLayout.make(game: controller.game, kind: .klondike)
+        let shown = layout.cards.filter { $0.pile == waste }.sorted { $0.index < $1.index }
+        let gaps = zip(shown, shown.dropFirst()).map { $1.rect.minX - $0.rect.minX }
+        expect(shown.count == 3, "3장 모드는 웨이스트 3장 표시", "\(shown.count)")
+        expect(gaps.allSatisfy { abs($0 - 20) < 0.5 },
+               "웨이스트 간격이 일정함", gaps.map { "\(Int($0))" }.joined(separator: ","))
 
         clear(controller.game)
         put(controller.game, .tableau, 0, [card(.seven, .hearts)])
@@ -506,6 +519,22 @@ enum SelfTest {
         controller.tap(pile: PileID(.pyramid, 22), index: 0)
         expect(controller.game.pile(PileID(.pyramid, 21)).isEmpty, "피라미드 6+7 제거")
         expect(controller.score == 30, "피라미드 점수 30", "\(controller.score)")
+
+        // MS처럼 스톡 맨 위끼리도 짝지을 수 있고, 앞면으로 보인다.
+        controller.newGame(kind: .pyramid)
+        clear(controller.game)
+        put(controller.game, .stock, 0, [card(.six, .clubs)])
+        put(controller.game, .waste, 0, [card(.seven, .spades)])
+        controller.bump()
+        let layout = BoardLayout.make(game: controller.game, kind: .pyramid)
+        expect(layout.cards.contains { $0.pile.kind == .stock && $0.card.isFaceUp },
+               "피라미드 스톡 맨 위 앞면 표시")
+        controller.tap(pile: PileID(.waste, 0), index: 0)
+        controller.tapStock()
+        expect(controller.game.pile(PileID(.stock, 0)).isEmpty
+               && controller.game.pile(PileID(.waste, 0)).isEmpty,
+               "피라미드 스톡+웨이스트 짝 제거")
+        expect(controller.score == 5, "피라미드 스톡 짝 점수 5", "\(controller.score)")
     }
 
     private static func checkTriPeaks() {
