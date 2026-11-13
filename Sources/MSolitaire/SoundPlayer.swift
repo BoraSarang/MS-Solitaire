@@ -23,8 +23,7 @@ final class SoundPlayer {
     /// 설정값. `forceMuted`(자체 검사·CI)이면 이 값과 무관하게 재생하지 않는다.
     var isEnabled = true
 
-    private let forceMuted =
-        ProcessInfo.processInfo.environment["MS_SOLITAIRE_DISABLE_SOUND"] != nil
+    private let forceMuted = getenv("MS_SOLITAIRE_DISABLE_SOUND") != nil
     private var pools: [SoundEffect: [NSSound]] = [:]
     private var cursors: [SoundEffect: Int] = [:]
 

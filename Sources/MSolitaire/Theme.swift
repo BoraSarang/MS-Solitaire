@@ -29,6 +29,20 @@ extension Color {
                   blue: Double(value & 0xff) / 255.0,
                   opacity: 1.0)
     }
+
+    /// 배경 hex에 따라 읽기 쉬운 글자색을 고른다(밝은 금색 → 어두운 글자).
+    static func ink(onHex hex: String) -> Color {
+        var value: UInt64 = 0
+        var text = hex
+        if text.hasPrefix("#") { text.removeFirst() }
+        Scanner(string: text).scanHexInt64(&value)
+        func channel(_ shift: UInt64) -> Double {
+            let c = Double((value >> shift) & 0xff) / 255.0
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        return luminance > 0.30 ? Palette.darkInk : .white
+    }
 }
 
 enum Palette {
@@ -39,6 +53,8 @@ enum Palette {
     static let chrome = Color(hex: "#0D1410")
     static let chromeLine = Color(hex: "#C9A96A")
     static let accent = Color(hex: "#F2C14E")
+    /// 밝은 금색 버튼 위에 쓰는 어두운 글자(대비 4.5:1 이상).
+    static let darkInk = Color(hex: "#1C1408")
     static let textPrimary = Color(hex: "#F6F3EA")
     static let textDim = Color(hex: "#B9C4B6")
     static let danger = Color(hex: "#E5484D")

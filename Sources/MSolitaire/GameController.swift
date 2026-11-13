@@ -160,27 +160,34 @@ final class GameController: ObservableObject {
     private var hintToken = UUID()
     private var achievementToastToken = UUID()
 
-    private static let supportURL: URL = {
+    /// 자체 검사·스냅숏 도구가 실제 사용자 데이터와 분리할 때 쓴다.
+    /// 정적 URL이 먼저 초기화돼도 이후 접근마다 다시 반영되도록 computed로 둔다.
+    static var dataDirectoryOverride: URL?
+
+    private static var supportURL: URL {
         let base: URL
-        if let override = ProcessInfo.processInfo.environment["MS_SOLITAIRE_DATA_DIR"],
-           !override.isEmpty {
-            base = URL(fileURLWithPath: override, isDirectory: true)
+        if let override = dataDirectoryOverride {
+            base = override
+        } else if let override = getenv("MS_SOLITAIRE_DATA_DIR"), override.pointee != 0 {
+            base = URL(fileURLWithPath: String(cString: override), isDirectory: true)
         } else {
             base = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support/MS-Solitaire", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
-    }()
+    }
 
-    private static let settingsURL = supportURL.appendingPathComponent("settings.json")
-    private static let statsURL = supportURL.appendingPathComponent("stats.json")
-    private static let saveURL = supportURL.appendingPathComponent("save.json")
-    private static let dailyURL = supportURL.appendingPathComponent("daily.json")
-    private static let achievementsURL = supportURL.appendingPathComponent("achievements.json")
-    private static let collectionsURL = supportURL.appendingPathComponent("collections.json")
-    private static let logURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/MS-Solitaire.log")
+    private static var settingsURL: URL { supportURL.appendingPathComponent("settings.json") }
+    private static var statsURL: URL { supportURL.appendingPathComponent("stats.json") }
+    private static var saveURL: URL { supportURL.appendingPathComponent("save.json") }
+    private static var dailyURL: URL { supportURL.appendingPathComponent("daily.json") }
+    private static var achievementsURL: URL { supportURL.appendingPathComponent("achievements.json") }
+    private static var collectionsURL: URL { supportURL.appendingPathComponent("collections.json") }
+    private static var logURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/MS-Solitaire.log")
+    }
 
     // MARK: 초기화
 
@@ -477,6 +484,7 @@ final class GameController: ObservableObject {
         case .collection:
             showCollections = true
         case .daily, .event:
+            dailyReturnDay = summary.id
             showDaily = true
         }
     }
@@ -488,6 +496,28 @@ final class GameController: ObservableObject {
     // MARK: 오늘의 도전·이벤트
 
     var today: String { DailyClock.todayKey() }
+
+    /// 결과 패널에서 오늘의 도전으로 돌아올 때 다시 열 날짜(일일·이벤트).
+    var dailyReturnDay: String?
+
+    /// 날짜 선택 범위의 시작 — 지난달 1일.
+    var dailyWindowStart: String {
+        DailyClock.addMonths(DailyClock.startOfMonth(today), by: -1)
+    }
+
+    /// 오늘까지, 그리고 지난달 1일부터만 플레이할 수 있다.
+    func canPlayDaily(day: String) -> Bool {
+        day >= dailyWindowStart && day <= today
+    }
+
+    func dailyStars(on day: String) -> Int {
+        dailyState.dailyStars(on: day)
+            + (dailyState.eventResult(day: day)?.stars ?? 0)
+    }
+
+    func dailySummary(on day: String) -> DailyDaySummary {
+        dailyState.summary(on: day)
+    }
 
     func dailyChallenge(kind: GameKind, day: String? = nil) -> DailyChallenge {
         DailyChallenge.make(day: day ?? today, kind: kind)
@@ -512,6 +542,10 @@ final class GameController: ObservableObject {
     func startDaily(kind newKind: GameKind, day requestedDay: String? = nil,
                     practice: Bool = false) {
         let day = requestedDay ?? today
+        guard canPlayDaily(day: day) else {
+            showMessage(L("msg.daily.range"))
+            return
+        }
         let challenge = DailyChallenge.make(day: day, kind: newKind)
         if isActiveDaily(kind: newKind, day: day) {
             showMessage(L("msg.challenge.inprogress"))
@@ -519,6 +553,7 @@ final class GameController: ObservableObject {
             return
         }
 
+        let isPast = day < today
         let abandoned = abandonActiveChallenge()
         var isPractice = practice
         let recorded = dailyState.dailyResult(day: day, kind: newKind) != nil
@@ -528,11 +563,13 @@ final class GameController: ObservableObject {
                        seed: challenge.seed, options: challenge.options,
                        ranked: !isPractice)
         if recorded && !practice {
-            showMessage(L("msg.daily.already"))
+            showMessage(L(isPast ? "msg.daily.already.past" : "msg.daily.already"))
         } else if abandoned {
             showMessage(L("msg.challenge.abandoned"))
+        } else if isPractice {
+            showMessage(L("msg.daily.practice"))
         } else {
-            showMessage(isPractice ? L("msg.daily.practice") : L("msg.daily.started"))
+            showMessage(L(isPast ? "msg.daily.started.past" : "msg.daily.started"))
         }
         showDaily = false
         SoundPlayer.shared.play(.deal)
@@ -540,6 +577,10 @@ final class GameController: ObservableObject {
 
     func startEvent(day requestedDay: String? = nil, practice: Bool = false) {
         let day = requestedDay ?? today
+        guard canPlayDaily(day: day) else {
+            showMessage(L("msg.daily.range"))
+            return
+        }
         let event = DailyEvent.make(day: day)
         if isActiveEvent(day: day) {
             showMessage(L("msg.challenge.inprogress"))
@@ -547,6 +588,7 @@ final class GameController: ObservableObject {
             return
         }
 
+        let isPast = day < today
         let abandoned = abandonActiveChallenge()
         var isPractice = practice
         let recorded = dailyState.eventResult(day: day) != nil
@@ -556,11 +598,13 @@ final class GameController: ObservableObject {
                        seed: event.seed, options: event.options,
                        ranked: !isPractice)
         if recorded && !practice {
-            showMessage(L("msg.event.already"))
+            showMessage(L(isPast ? "msg.event.already.past" : "msg.event.already"))
         } else if abandoned {
             showMessage(L("msg.challenge.abandoned"))
+        } else if isPractice {
+            showMessage(L("msg.event.practice"))
         } else {
-            showMessage(isPractice ? L("msg.event.practice") : L("msg.event.started"))
+            showMessage(L(isPast ? "msg.event.started.past" : "msg.event.started"))
         }
         showDaily = false
         SoundPlayer.shared.play(.deal)
@@ -661,19 +705,22 @@ final class GameController: ObservableObject {
             let challenge = DailyChallenge.make(day: active.id, kind: active.gameKind)
             return ActiveChallengeInfo(mode: .daily, title: L("daily.title"),
                                        labelKey: active.ranked ? "daily.ranked" : "daily.practice",
-                                       goals: challenge.goals, ranked: active.ranked)
+                                       goals: challenge.goals, ranked: active.ranked,
+                                       difficultyTier: challenge.difficultyTier)
         case .event:
             let event = DailyEvent.make(day: active.id)
             return ActiveChallengeInfo(mode: .event, title: L(event.titleKey),
                                        labelKey: active.ranked ? "daily.ranked" : "daily.practice",
-                                       goals: event.goals, ranked: active.ranked)
+                                       goals: event.goals, ranked: active.ranked,
+                                       difficultyTier: event.difficultyTier)
         case .collection:
             guard let entry = CollectionCatalog.challenge(id: active.id) else { return nil }
             return ActiveChallengeInfo(mode: .collection,
                                        title: collectionTitle(entry.collection, entry.challenge),
                                        labelKey: "collection.attempt",
                                        goals: entry.challenge.goals,
-                                       ranked: true)
+                                       ranked: true,
+                                       difficultyTier: entry.challenge.tier)
         }
     }
 
@@ -683,9 +730,7 @@ final class GameController: ObservableObject {
     }
 
     var dailyStarsToday: Int {
-        let day = today
-        return dailyState.dailyStars(on: day)
-            + (dailyState.eventResult(day: day)?.stars ?? 0)
+        dailyStars(on: today)
     }
 
     var dailyStarsPossible: Int { 18 }
@@ -762,7 +807,7 @@ final class GameController: ObservableObject {
         guard game.status == .playing else { return }
         hint = nil
         if pile.kind == .stock {
-            drawStock()
+            tapStock()
             return
         }
         switch kind {
@@ -773,7 +818,14 @@ final class GameController: ObservableObject {
     }
 
     func tapStock() {
-        drawStock()
+        // 피라미드는 다른 카드를 먼저 고른 뒤 스톡 맨 위를 누르면 짝을 맞춘다.
+        // 아무것도 고르지 않았거나 스톡이 비었으면 1장 넘긴다.
+        if kind == .pyramid, selection != nil,
+           let pyramid = game as? Pyramid, pyramid.isAvailable(PileID(.stock, 0)) {
+            pyramidTap(PileID(.stock, 0))
+        } else {
+            drawStock()
+        }
     }
 
     func doubleTap(pile: PileID, index: Int) {
@@ -1205,6 +1257,7 @@ final class GameController: ObservableObject {
             storeChallengeResult(active: active, result: result)
         }
         lastChallengeSummary = ChallengeSummary(mode: active.mode,
+                                                id: active.id,
                                                 kind: active.gameKind,
                                                 title: title,
                                                 labelKey: labelKey,
@@ -1252,6 +1305,18 @@ final class GameController: ObservableObject {
     var score: Int { game.score }
     var moves: Int { game.moves }
     var status: GameStatus { game.status }
+
+    /// 현재 판의 난이도(0=쉬움 … 3=전문가). 진행 중 옵션을 그대로 반영한다.
+    var currentDifficultyTier: Int { difficultyTier(for: kind) }
+
+    /// 지정한 게임의 난이도. 다른 게임은 설정의 기본 옵션으로 계산한다.
+    func difficultyTier(for kind: GameKind) -> Int {
+        let options = kind == self.kind
+            ? game.options
+            : GameOptions(klondikeDraw: settings.klondikeDraw,
+                          spiderSuits: settings.spiderSuits)
+        return GameDifficulty.tier(for: kind, options: options)
+    }
 
     var elapsedText: String {
         let minutes = elapsed / 60

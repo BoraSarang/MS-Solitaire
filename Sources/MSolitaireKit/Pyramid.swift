@@ -1,4 +1,6 @@
 // Pyramid.swift — 피라미드: 합 13 짝, King 단독, 스톡 3패스.
+// Microsoft Solitaire Collection과 같이 스톡 맨 위 카드는 앞면으로 보이며,
+// 스톡 맨 위·웨이스트 맨 위·드러난 피라미드 카드를 서로 짝지을 수 있다.
 
 import Foundation
 
@@ -20,7 +22,8 @@ public final class Pyramid: BaseGame {
             piles[2 + i].cards = [deck[i]]
         }
         var stock = Array(deck[Self.slotCount...])
-        for i in stock.indices { stock[i].isFaceUp = false }
+        // MS Solitaire Collection은 스톡을 앞면으로 둔다(맨 위만 보인다).
+        for i in stock.indices { stock[i].isFaceUp = true }
         setCards(PileID(.stock, 0), stock)
         score = 0
         moves = 0
@@ -60,7 +63,8 @@ public final class Pyramid: BaseGame {
 
     public func isAvailable(_ id: PileID) -> Bool {
         guard let card = topCard(id) else { return false }
-        if id.kind == .waste { return true && card.isFaceUp }
+        // 스톡·웨이스트 맨 위는 앞면일 때 사용할 수 있다.
+        if id.kind == .stock || id.kind == .waste { return card.isFaceUp }
         guard id.kind == .pyramid else { return false }
         return Self.children(of: id.index).allSatisfy { isEmpty(PileID(.pyramid, $0)) }
     }
@@ -70,7 +74,8 @@ public final class Pyramid: BaseGame {
         for id in slotIDs {
             if isAvailable(id), let card = topCard(id) { result.append((id, card)) }
         }
-        if let top = topCard(wasteID) { result.append((wasteID, top)) }
+        if let top = topCard(wasteID), top.isFaceUp { result.append((wasteID, top)) }
+        if let top = topCard(stockID), top.isFaceUp { result.append((stockID, top)) }
         return result
     }
 
@@ -95,7 +100,7 @@ public final class Pyramid: BaseGame {
         }
         let recycled = pile(wasteID).reversed().map { card -> Card in
             var c = card
-            c.isFaceUp = false
+            c.isFaceUp = true
             return c
         }
         setCards(stockID, recycled)
@@ -163,7 +168,8 @@ public final class Pyramid: BaseGame {
             status = .won
             return
         }
-        if isEmpty(stockID) && passes >= 2 && !hasAnyPair() {
+        // 스톡이 비었고 짝이 없을 때: 3패스를 다 썼거나, 재순환할 웨이스트조차 없으면 패배.
+        if isEmpty(stockID) && !hasAnyPair() && (passes >= 2 || isEmpty(wasteID)) {
             status = .lost
         }
     }
@@ -176,11 +182,12 @@ public final class Pyramid: BaseGame {
         if let king = cards.first(where: { $0.1.rank == .king }) {
             return Hint(action: .move, from: king.0, to: king.0, cardIndex: 0)
         }
-        // 2) 합 13 짝 (웨이스트를 쓰지 않는 짝 우선)
+        // 2) 합 13 짝 (스톡·웨이스트를 쓰지 않는 피라미드끼리 우선)
         for i in cards.indices {
             for j in (i + 1)..<cards.count where cards[i].1.rank.value13 + cards[j].1.rank.value13 == 13 {
-                let usesWaste = cards[i].0.kind == .waste || cards[j].0.kind == .waste
-                if !usesWaste {
+                let usesSide = cards[i].0.kind == .waste || cards[i].0.kind == .stock
+                    || cards[j].0.kind == .waste || cards[j].0.kind == .stock
+                if !usesSide {
                     return Hint(action: .move, from: cards[i].0, to: cards[j].0, cardIndex: 0)
                 }
             }
@@ -199,5 +206,23 @@ public final class Pyramid: BaseGame {
 
     public override func isSelectable(_ pile: PileID, at index: Int) -> Bool {
         isAvailable(pile)
+    }
+
+    /// v0.4.1 이전 저장 파일은 스톡이 뒷면이므로 앞면으로 올려 복원한다.
+    public override func restore(_ snapshot: GameSnapshot) {
+        super.restore(snapshot)
+        guard snapshot.kind == .pyramid else { return }
+        let stock = pile(stockID).map { card -> Card in
+            var c = card
+            c.isFaceUp = true
+            return c
+        }
+        setCards(stockID, stock)
+        let waste = pile(wasteID).map { card -> Card in
+            var c = card
+            c.isFaceUp = true
+            return c
+        }
+        setCards(wasteID, waste)
     }
 }

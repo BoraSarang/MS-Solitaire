@@ -99,7 +99,7 @@ struct RootView: View {
                     Button {
                         controller.requestNewGame(kind: kind)
                     } label: {
-                        Text("\(L(kind.titleKey))  ⌘\(index + 1)")
+                        Text("\(L(kind.titleKey)) · \(L(DifficultyScale.titleKey(controller.difficultyTier(for: kind))))  ⌘\(index + 1)")
                     }
                 }
             } label: {
@@ -119,6 +119,8 @@ struct RootView: View {
             Text(L(controller.kind.subtitleKey))
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textDim)
+
+            DifficultyBadge(tier: controller.currentDifficultyTier, compact: true)
 
             Spacer(minLength: 12)
 
@@ -198,6 +200,8 @@ struct RootView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Palette.textPrimary)
                 .lineLimit(1)
+
+            DifficultyBadge(tier: info.difficultyTier, onDark: true, compact: true)
 
             Text(L(info.labelKey))
                 .font(.system(size: 9, weight: .bold))

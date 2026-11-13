@@ -205,10 +205,48 @@ final class CoreTests: XCTestCase {
     func testPyramidDealAndAvailability() {
         let game = Pyramid(seed: 5, options: .standard)
         XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 24)
+        XCTAssertTrue(game.pile(PileID(.stock, 0)).allSatisfy(\.isFaceUp),
+                      "MS와 같이 스톡은 앞면")
+        XCTAssertTrue(game.isAvailable(PileID(.stock, 0)), "스톡 맨 위 사용 가능")
         let slots = game.slotIDs.filter { !game.pile($0).isEmpty }
         XCTAssertEqual(slots.count, 28)
         XCTAssertTrue(game.isAvailable(PileID(.pyramid, 21)))
         XCTAssertFalse(game.isAvailable(PileID(.pyramid, 0)))
+    }
+
+    func testPyramidStockPairs() {
+        let game = Pyramid(seed: 5, options: .standard)
+        clear(game)
+        put(game, .stock, 0, [card(.five, .hearts), card(.six, .clubs)])
+        put(game, .waste, 0, [card(.seven, .spades)])
+        XCTAssertTrue(game.canPair(PileID(.stock, 0), PileID(.waste, 0)))
+        XCTAssertTrue(game.removePair(PileID(.stock, 0), PileID(.waste, 0)))
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 1)
+        XCTAssertEqual(game.pile(PileID(.waste, 0)).count, 0)
+        XCTAssertEqual(game.score, 5)
+
+        let second = Pyramid(seed: 5, options: .standard)
+        clear(second)
+        put(second, .stock, 0, [card(.seven, .spades)])
+        put(second, .pyramid, 21, [card(.six, .hearts)])
+        XCTAssertTrue(second.removePair(PileID(.stock, 0), PileID(.pyramid, 21)))
+        XCTAssertEqual(second.score, 30) // +5 제거, +25 마지막 줄
+    }
+
+    func testPyramidStockKingAndFaceUpRecycle() {
+        let game = Pyramid(seed: 5, options: .standard)
+        clear(game)
+        put(game, .stock, 0, [card(.king, .spades)])
+        XCTAssertTrue(game.removePair(PileID(.stock, 0), nil))
+        XCTAssertEqual(game.score, 5)
+
+        let recycled = Pyramid(seed: 5, options: .standard)
+        clear(recycled)
+        put(recycled, .waste, 0, [card(.five, .hearts)])
+        recycled.drawFromStock()
+        XCTAssertEqual(recycled.passes, 1)
+        XCTAssertTrue(recycled.pile(PileID(.stock, 0)).allSatisfy(\.isFaceUp),
+                      "재순환한 스톡도 앞면")
     }
 
     func testPyramidPairAndKing() {
@@ -220,10 +258,12 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(game.removePair(PileID(.pyramid, 21), PileID(.pyramid, 22)))
         XCTAssertEqual(game.score, 30) // +5 제거, +25 마지막 줄
 
-        put(game, .pyramid, 23, [card(.king, .clubs)])
-        put(game, .pyramid, 24, [card(.two, .diamonds)])
-        XCTAssertTrue(game.removePair(PileID(.pyramid, 23), nil))
-        XCTAssertEqual(game.score, 35)
+        // 위 판은 더 둘 수 없어 종료되므로, King 단독 제거는 새 판에서 확인한다.
+        let king = Pyramid(seed: 5, options: .standard)
+        clear(king)
+        put(king, .pyramid, 23, [card(.king, .clubs)])
+        XCTAssertTrue(king.removePair(PileID(.pyramid, 23), nil))
+        XCTAssertEqual(king.score, 30) // +5 제거, +25 마지막 줄
     }
 
     func testPyramidRowBonus() {
@@ -265,6 +305,13 @@ final class CoreTests: XCTestCase {
         lost.passes = 2
         lost.drawFromStock()
         XCTAssertEqual(lost.status, .lost)
+
+        // 스톡·웨이스트가 모두 비었고 짝이 없으면 패스가 남아도 패배.
+        let stuck = Pyramid(seed: 5, options: .standard)
+        clear(stuck)
+        put(stuck, .pyramid, 21, [card(.six, .hearts)])
+        stuck.updateStatus()
+        XCTAssertEqual(stuck.status, .lost)
     }
 
     // MARK: TriPeaks

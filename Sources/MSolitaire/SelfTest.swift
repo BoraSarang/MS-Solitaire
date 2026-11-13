@@ -19,7 +19,9 @@ enum SelfTest {
         try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
         setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
         setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        GameController.dataDirectoryOverride = URL(fileURLWithPath: temp, isDirectory: true)
         defer {
+            GameController.dataDirectoryOverride = nil
             unsetenv("MS_SOLITAIRE_DATA_DIR")
             unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
             try? FileManager.default.removeItem(atPath: temp)
@@ -105,6 +107,16 @@ enum SelfTest {
         controller.restoreProgress(stats: stats, daily: daily, achievements: achievements)
 
         emit("daily-ko", DailyView(controller: controller))
+        emit("daily-past-ko",
+             DailyView(controller: controller,
+                       initialDay: controller.dailyWindowStart))
+        emit("daily-calendar-ko",
+             DailyCalendarView(controller: controller,
+                               selectedDay: .constant(today),
+                               isPresented: .constant(true))
+                .environment(\.colorScheme, .light)
+                .background(Color.white)
+                .frame(width: 340))
         emit("starclub-ko", StarClubView(controller: controller))
 
         // 컬렉션 진행 데이터(게임별 3판, 혼합 2판).
@@ -136,11 +148,19 @@ enum SelfTest {
                  CollectionDetailView(controller: controller,
                                       collection: detail,
                                       onBack: {}, onClose: {})
-                    .frame(width: 920, height: 720))
+                    .frame(width: 920, height: 720)
+                    .background(Color(nsColor: .windowBackgroundColor)))
         }
 
         controller.settings.language = .en
         emit("daily-en", DailyView(controller: controller))
+        emit("daily-calendar-en",
+             DailyCalendarView(controller: controller,
+                               selectedDay: .constant(today),
+                               isPresented: .constant(true))
+                .environment(\.colorScheme, .light)
+                .background(Color.white)
+                .frame(width: 340))
         emit("starclub-en", StarClubView(controller: controller))
         emit("collections-en", CollectionsView(controller: controller))
 
@@ -148,12 +168,12 @@ enum SelfTest {
         controller.settings.language = .ko
         controller.settings.table = "green"
         controller.settings.back = "lattice"
-        controller.startDaily(kind: .freeCell, day: DailyClock.offset(today, by: 1))
+        controller.startDaily(kind: .freeCell, day: DailyClock.offset(today, by: -15))
         emit("banner-ko", RootView(controller: controller)
                 .frame(width: Metrics.windowW, height: Metrics.windowH))
 
         // 도전 결과 패널(별 3개 중 달성한 만큼 표시).
-        controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: 2))
+        controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: -16))
         clear(controller.game)
         for (position, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
             put(controller.game, .foundation, position,
@@ -181,7 +201,9 @@ enum SelfTest {
         try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
         setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
         setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        GameController.dataDirectoryOverride = URL(fileURLWithPath: temp, isDirectory: true)
         defer {
+            GameController.dataDirectoryOverride = nil
             unsetenv("MS_SOLITAIRE_DATA_DIR")
             unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
             try? FileManager.default.removeItem(atPath: temp)
@@ -254,7 +276,9 @@ enum SelfTest {
         try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
         setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
         setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        GameController.dataDirectoryOverride = URL(fileURLWithPath: temp, isDirectory: true)
         defer {
+            GameController.dataDirectoryOverride = nil
             unsetenv("MS_SOLITAIRE_DATA_DIR")
             unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
             try? FileManager.default.removeItem(atPath: temp)
@@ -263,6 +287,7 @@ enum SelfTest {
         print("MS-Solitaire — 자체 검사 시작")
         checkLocalization()
         checkSettings()
+        checkGameDifficulty()
         checkSound()
         checkLayouts()
         checkHitTest()
@@ -282,6 +307,7 @@ enum SelfTest {
         checkAchievements()
         checkDailyFlow()
         checkDailyWin()
+        checkDailyCalendar()
         checkCollections()
         checkCollectionFlow()
         checkCollectionPersistence()
@@ -376,6 +402,33 @@ enum SelfTest {
         expect(controller.settings.soundEnabled, "효과음 켜기")
     }
 
+    private static func checkGameDifficulty() {
+        func tier(_ kind: GameKind, draw: Int = 1, suits: Int = 1) -> Int {
+            GameDifficulty.tier(for: kind,
+                                options: GameOptions(klondikeDraw: draw, spiderSuits: suits))
+        }
+
+        expect(tier(.klondike, draw: 1) == 1 && tier(.klondike, draw: 3) == 2,
+               "클론다이크 1장 보통·3장 어려움")
+        expect(tier(.freeCell) == 1, "프리셀 보통")
+        expect(tier(.pyramid) == 1, "피라미드 보통")
+        expect(tier(.triPeaks) == 0, "트라이픽스 쉬움")
+        expect(tier(.spider, suits: 1) == 1 && tier(.spider, suits: 2) == 2
+               && tier(.spider, suits: 4) == 3, "스파이더 무늬별 난이도")
+
+        let all = GameKind.allCases.flatMap { kind -> [Int] in
+            switch kind {
+            case .klondike: return [1, 3].map { tier(kind, draw: $0) }
+            case .spider: return [1, 2, 4].map { tier(kind, suits: $0) }
+            default: return [tier(kind)]
+            }
+        }
+        expect(all.allSatisfy { (0...3).contains($0) }, "게임 난이도 0~3")
+        expect((0...3).allSatisfy {
+            L(DifficultyScale.titleKey($0)) != DifficultyScale.titleKey($0)
+        }, "게임 난이도 이름 번역")
+    }
+
     private static func checkSound() {
         let effects: [SoundEffect] = [.select, .place, .draw, .deal, .undo,
                                       .invalid, .hint, .win, .lose]
@@ -400,11 +453,11 @@ enum SelfTest {
             expect(layout.stockRect != .zero || kind == .freeCell, "\(kind.rawValue) 스톡 위치")
 
             if kind == .pyramid {
-                let xs = layout.cards.map(\.rect)
+                let xs = layout.cards.filter { $0.pile.kind == .pyramid }.map(\.rect)
                 let width = (xs.map(\.maxX).max() ?? 0) - (xs.map(\.minX).min() ?? 0)
                 expect(width >= 780, "피라미드 가로로 넓게 펼침", "\(Int(width))")
                 let bottom = layout.cards
-                    .filter { Pyramid.row(of: $0.pile.index) == 6 }
+                    .filter { $0.pile.kind == .pyramid && Pyramid.row(of: $0.pile.index) == 6 }
                     .sorted { $0.pile.index < $1.pile.index }
                 let separated = zip(bottom, bottom.dropFirst())
                     .allSatisfy { $0.rect.maxX <= $1.rect.minX + 0.5 }
@@ -416,7 +469,7 @@ enum SelfTest {
             case .klondike: expected = 28
             case .freeCell: expected = 52
             case .spider: expected = 54
-            case .pyramid: expected = 28
+            case .pyramid: expected = 29 // 28 + 앞면 스톡 맨 위 1장
             case .triPeaks: expected = 29 // 28 + 웨이스트 1장
             }
             expect(layout.cards.count == expected, "\(kind.rawValue) 표시 카드 수",
@@ -456,6 +509,19 @@ enum SelfTest {
         expect(controller.game.pile(stock).count == 23, "클론다이크 스톡 1장 넘김",
                "\(controller.game.pile(stock).count)")
         expect(controller.game.pile(waste).count == 1, "클론다이크 웨이스트 1장")
+        var layout = BoardLayout.make(game: controller.game, kind: .klondike)
+        expect(layout.cards.filter { $0.pile == waste }.count == 1,
+               "1장 모드는 웨이스트 1장만 표시")
+
+        controller.game.options.klondikeDraw = 3
+        controller.tapStock()
+        controller.bump()
+        layout = BoardLayout.make(game: controller.game, kind: .klondike)
+        let shown = layout.cards.filter { $0.pile == waste }.sorted { $0.index < $1.index }
+        let gaps = zip(shown, shown.dropFirst()).map { $1.rect.minX - $0.rect.minX }
+        expect(shown.count == 3, "3장 모드는 웨이스트 3장 표시", "\(shown.count)")
+        expect(gaps.allSatisfy { abs($0 - 20) < 0.5 },
+               "웨이스트 간격이 일정함", gaps.map { "\(Int($0))" }.joined(separator: ","))
 
         clear(controller.game)
         put(controller.game, .tableau, 0, [card(.seven, .hearts)])
@@ -506,6 +572,22 @@ enum SelfTest {
         controller.tap(pile: PileID(.pyramid, 22), index: 0)
         expect(controller.game.pile(PileID(.pyramid, 21)).isEmpty, "피라미드 6+7 제거")
         expect(controller.score == 30, "피라미드 점수 30", "\(controller.score)")
+
+        // MS처럼 스톡 맨 위끼리도 짝지을 수 있고, 앞면으로 보인다.
+        controller.newGame(kind: .pyramid)
+        clear(controller.game)
+        put(controller.game, .stock, 0, [card(.six, .clubs)])
+        put(controller.game, .waste, 0, [card(.seven, .spades)])
+        controller.bump()
+        let layout = BoardLayout.make(game: controller.game, kind: .pyramid)
+        expect(layout.cards.contains { $0.pile.kind == .stock && $0.card.isFaceUp },
+               "피라미드 스톡 맨 위 앞면 표시")
+        controller.tap(pile: PileID(.waste, 0), index: 0)
+        controller.tapStock()
+        expect(controller.game.pile(PileID(.stock, 0)).isEmpty
+               && controller.game.pile(PileID(.waste, 0)).isEmpty,
+               "피라미드 스톡+웨이스트 짝 제거")
+        expect(controller.score == 5, "피라미드 스톡 짝 점수 5", "\(controller.score)")
     }
 
     private static func checkTriPeaks() {
@@ -624,6 +706,15 @@ enum SelfTest {
                "일일 스파이더 1무늬")
         expect(klondikeA.goals.count == 3 && klondikeA.goals.first == .win,
                "목표 3개·첫 목표 승리")
+        var dailyTiersOK = true
+        for offset in 0..<30 {
+            let day = DailyClock.offset(dayA, by: offset)
+            for kind in GameKind.allCases {
+                let tier = DailyChallenge.make(day: day, kind: kind).difficultyTier
+                dailyTiersOK = dailyTiersOK && (0...3).contains(tier)
+            }
+        }
+        expect(dailyTiersOK, "일일 난이도 0~3")
 
         expect(DailyClock.offset(dayA, by: 1) == dayB, "날짜 +1", DailyClock.offset(dayA, by: 1))
         expect(DailyClock.offset("2026-03-01", by: -1) == "2026-02-28",
@@ -670,6 +761,7 @@ enum SelfTest {
         var suits: Set<Int> = []
         var goalCountOK = true
         var rulesLocalized = true
+        var eventTiersOK = true
         for offset in 0..<10 {
             let day = DailyClock.offset("2026-04-01", by: offset)
             let event = DailyEvent.make(day: day)
@@ -680,6 +772,7 @@ enum SelfTest {
             if event.kind == .klondike { draws.insert(event.options.klondikeDraw) }
             if event.kind == .spider { suits.insert(event.options.spiderSuits) }
             goalCountOK = goalCountOK && event.goals.count == 3
+            eventTiersOK = eventTiersOK && (0...3).contains(event.difficultyTier)
             rulesLocalized = rulesLocalized
                 && L(event.ruleKey) != event.ruleKey
                 && L(event.titleKey) != event.titleKey
@@ -690,6 +783,7 @@ enum SelfTest {
         expect(!suits.isEmpty && suits.isSubset(of: [1, 2, 4]),
                "이벤트 스파이더 무늬", "\(suits)")
         expect(goalCountOK, "이벤트 목표 3개")
+        expect(eventTiersOK, "이벤트 난이도 0~3")
         expect(rulesLocalized, "이벤트 문구 번역")
     }
 
@@ -788,8 +882,18 @@ enum SelfTest {
 
     private static func checkDailyFlow() {
         let controller = GameController()
-        let day = "2031-05-20"
-        let eventDay = "2031-05-21"
+        let today = DailyClock.todayKey()
+        let day = DailyClock.offset(today, by: -1)
+        let eventDay = DailyClock.offset(today, by: -2)
+
+        expect(controller.canPlayDaily(day: today), "오늘 날짜 플레이 가능")
+        expect(!controller.canPlayDaily(day: DailyClock.offset(today, by: 1)),
+               "미래 날짜 차단")
+        expect(controller.canPlayDaily(day: controller.dailyWindowStart),
+               "지난달 1일 플레이 가능")
+        expect(!controller.canPlayDaily(
+                day: DailyClock.offset(controller.dailyWindowStart, by: -1)),
+               "지난달 이전 날짜 차단")
 
         controller.startDaily(kind: .klondike, day: day)
         expect(controller.activeChallenge?.mode == .daily, "일일 도전 시작")
@@ -835,7 +939,8 @@ enum SelfTest {
 
     private static func checkDailyWin() {
         let controller = GameController()
-        let day = "2033-02-10"
+        // checkDailyFlow가 쓰지 않은 날짜(같은 창 안)에서 순위전으로 시작한다.
+        let day = DailyClock.offset(DailyClock.todayKey(), by: -3)
         let kind = GameKind.klondike
 
         controller.startDaily(kind: kind, day: day)
@@ -867,6 +972,58 @@ enum SelfTest {
         controller.returnToChallengeList()
         expect(controller.showDaily, "일일 결과에서 목록으로 복귀")
         expect(!controller.showWin, "일일 결과 패널 닫힘")
+    }
+
+    // MARK: v0.4.3 날짜 선택 달력
+
+    private static func checkDailyCalendar() {
+        let controller = GameController()
+        let today = DailyClock.todayKey()
+
+        let monthStart = DailyClock.startOfMonth(today)
+        let days = DailyClock.days(inMonthOf: today)
+        expect(days.first == monthStart, "달 시작일")
+        expect((28...31).contains(days.count), "달 날짜 수", "\(days.count)")
+        expect(days.allSatisfy { $0.hasPrefix(String(monthStart.prefix(7))) },
+               "같은 달 날짜만")
+        let index = DailyClock.weekdayIndex(today)
+        expect((0..<7).contains(index), "요일 인덱스", "\(index)")
+
+        let previous = DailyClock.addMonths(monthStart, by: -1)
+        expect(previous < monthStart, "이전 달 이동")
+        expect(DailyClock.addMonths(monthStart, by: 1) > monthStart, "다음 달 이동")
+        expect(!DailyClock.monthDisplay(monthStart).isEmpty, "달 이름 표시")
+
+        var state = DailyState()
+        let day = DailyClock.offset(today, by: -1)
+        expect(state.summary(on: day).status == .none, "기록 없음 상태")
+        let met = [true, false, false]
+        state.recordDaily(day: day, kind: .klondike,
+                          result: DailyResult(outcome: .won, score: 100,
+                                              time: 10, moves: 5, met: met))
+        expect(state.summary(on: day).wins == 1, "승리 집계")
+        expect(state.summary(on: day).status == .partial, "일부 승리 상태")
+        expect(state.summary(on: day).passed, "패스 표시")
+        for kind in GameKind.allCases.dropFirst() {
+            state.recordDaily(day: day, kind: kind,
+                              result: DailyResult(outcome: .won, score: 100,
+                                                  time: 10, moves: 5, met: met))
+        }
+        expect(state.summary(on: day).played == 5, "다섯 게임 집계")
+        expect(state.summary(on: day).status == .cleared, "전부 클리어 상태")
+
+        let lost = DailyClock.offset(today, by: -2)
+        state.recordDaily(day: lost, kind: .spider,
+                          result: DailyResult(outcome: .lost, score: 10,
+                                              time: 20, moves: 8, met: met))
+        expect(state.summary(on: lost).status == .attempted, "도전함 상태")
+        expect(!state.summary(on: lost).passed, "패배는 패스 아님")
+
+        controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: 1))
+        expect(controller.activeChallenge == nil, "미래 날짜 시작 차단")
+        controller.startDaily(kind: .klondike,
+                              day: DailyClock.offset(controller.dailyWindowStart, by: -1))
+        expect(controller.activeChallenge == nil, "범위 이전 날짜 시작 차단")
     }
 
     // MARK: v0.4 자동 이동·자동 클리어
@@ -1005,6 +1162,33 @@ enum SelfTest {
         let challengeIDs = all.flatMap { $0.challenges.map(\.id) }
         expect(challengeIDs.count == 80, "도전 80개", "\(challengeIDs.count)")
         expect(Set(challengeIDs).count == challengeIDs.count, "도전 id 고유")
+        expect(challengeIDs.allSatisfy { CollectionCatalog.hasVerifiedSeed($0) },
+               "80도전 모두 감사 확인 시드")
+        expect(all.allSatisfy { (0...3).contains($0.difficultyTier) },
+               "컬렉션 대표 난이도 0~3")
+
+        // 컬렉션 도전은 경계 안에서 승리를 확인한 판만 쓴다. 4무늬 스파이더는 제외한다.
+        let collectionChallenges = all.flatMap(\.challenges)
+        expect(collectionChallenges.allSatisfy { $0.options.spiderSuits != 4 },
+               "컬렉션 스파이더 4무늬 제외")
+        let maxScore: [GameKind: Int] = [.klondike: 700, .freeCell: 500, .spider: 1_100,
+                                         .pyramid: 520, .triPeaks: 650]
+        let minMoves: [GameKind: Int] = [.klondike: 60, .freeCell: 52, .spider: 60,
+                                          .pyramid: 14, .triPeaks: 52]
+        var goalsAchievable = true
+        for challenge in collectionChallenges {
+            for goal in challenge.goals {
+                switch goal {
+                case .score(let value):
+                    goalsAchievable = goalsAchievable && value <= (maxScore[challenge.kind] ?? value)
+                case .moves(let value):
+                    goalsAchievable = goalsAchievable && value >= (minMoves[challenge.kind] ?? value)
+                default:
+                    break
+                }
+            }
+        }
+        expect(goalsAchievable, "도전 목표가 게임 상한·최소 이동 안에 있음")
 
         guard let klondike = CollectionCatalog.collection(id: "game.klondike") else {
             expect(false, "클론다이크 컬렉션 조회")
@@ -1024,7 +1208,7 @@ enum SelfTest {
 
         if let spider = CollectionCatalog.collection(id: "game.spider") {
             let suits = Set(spider.challenges.map(\.options.spiderSuits))
-            expect(suits == [1, 2, 4], "스파이더 컬렉션 1·2·4무늬", "\(suits.sorted())")
+            expect(suits == [1, 2], "스파이더 컬렉션 1·2무늬", "\(suits.sorted())")
             expect(spider.challenges.allSatisfy { $0.kind == .spider }, "스파이더 도전은 스파이더")
         } else {
             expect(false, "스파이더 컬렉션 조회")
@@ -1100,6 +1284,8 @@ enum SelfTest {
         expect(controller.game.options == entry.challenge.options, "컬렉션 옵션 적용")
         expect(controller.activeChallengeInfo?.mode == .collection, "컬렉션 배너")
         expect(controller.activeChallengeInfo?.goals == entry.challenge.goals, "배너 목표 일치")
+        expect(controller.activeChallengeInfo?.difficultyTier == entry.challenge.tier,
+               "배너 난이도 일치")
         expect(controller.activeChallengeInfo?.labelKey == "collection.attempt", "배너 라벨")
         expect(controller.activeChallengeInfo?.title.contains(L(entry.collection.titleKey)) == true,
                "배너 제목에 컬렉션 이름")
@@ -1240,7 +1426,7 @@ enum SelfTest {
                "빈 achievements.json 허용")
 
         let controller = GameController()
-        let day = "2032-01-05"
+        let day = DailyClock.offset(DailyClock.todayKey(), by: -2)
         controller.startDaily(kind: .spider, day: day)
         controller.saveNow()
         let restored = GameController()

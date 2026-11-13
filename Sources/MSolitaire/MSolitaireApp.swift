@@ -25,6 +25,12 @@ struct MSolitaireApp: App {
             let code = MainActor.assumeIsolated { SelfTest.bench() }
             exit(code)
         }
+        if args.contains("--audit-collections") || args.contains("--audit-probe")
+            || args.contains("--solve-one") || args.contains("--print-deal")
+            || args.contains("--scan") || args.contains("--layout-scan")
+            || args.contains("--list-challenges") {
+            exit(CollectionAudit.run(args))
+        }
         _controller = StateObject(wrappedValue: GameController())
     }
 
@@ -77,8 +83,10 @@ struct GameCommands: Commands {
             Divider()
 
             ForEach(Array(GameKind.allCases.enumerated()), id: \.element) { index, kind in
-                Button(L(kind.titleKey)) { controller.requestNewGame(kind: kind) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                Button("\(L(kind.titleKey)) · \(L(DifficultyScale.titleKey(controller.difficultyTier(for: kind))))") {
+                    controller.requestNewGame(kind: kind)
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
 
             Divider()
