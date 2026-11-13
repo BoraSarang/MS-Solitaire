@@ -160,27 +160,34 @@ final class GameController: ObservableObject {
     private var hintToken = UUID()
     private var achievementToastToken = UUID()
 
-    private static let supportURL: URL = {
+    /// 자체 검사·스냅숏 도구가 실제 사용자 데이터와 분리할 때 쓴다.
+    /// 정적 URL이 먼저 초기화돼도 이후 접근마다 다시 반영되도록 computed로 둔다.
+    static var dataDirectoryOverride: URL?
+
+    private static var supportURL: URL {
         let base: URL
-        if let override = ProcessInfo.processInfo.environment["MS_SOLITAIRE_DATA_DIR"],
-           !override.isEmpty {
-            base = URL(fileURLWithPath: override, isDirectory: true)
+        if let override = dataDirectoryOverride {
+            base = override
+        } else if let override = getenv("MS_SOLITAIRE_DATA_DIR"), override.pointee != 0 {
+            base = URL(fileURLWithPath: String(cString: override), isDirectory: true)
         } else {
             base = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent("Library/Application Support/MS-Solitaire", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
-    }()
+    }
 
-    private static let settingsURL = supportURL.appendingPathComponent("settings.json")
-    private static let statsURL = supportURL.appendingPathComponent("stats.json")
-    private static let saveURL = supportURL.appendingPathComponent("save.json")
-    private static let dailyURL = supportURL.appendingPathComponent("daily.json")
-    private static let achievementsURL = supportURL.appendingPathComponent("achievements.json")
-    private static let collectionsURL = supportURL.appendingPathComponent("collections.json")
-    private static let logURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/MS-Solitaire.log")
+    private static var settingsURL: URL { supportURL.appendingPathComponent("settings.json") }
+    private static var statsURL: URL { supportURL.appendingPathComponent("stats.json") }
+    private static var saveURL: URL { supportURL.appendingPathComponent("save.json") }
+    private static var dailyURL: URL { supportURL.appendingPathComponent("daily.json") }
+    private static var achievementsURL: URL { supportURL.appendingPathComponent("achievements.json") }
+    private static var collectionsURL: URL { supportURL.appendingPathComponent("collections.json") }
+    private static var logURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/MS-Solitaire.log")
+    }
 
     // MARK: 초기화
 

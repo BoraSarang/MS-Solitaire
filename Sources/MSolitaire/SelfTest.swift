@@ -19,7 +19,9 @@ enum SelfTest {
         try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
         setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
         setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        GameController.dataDirectoryOverride = URL(fileURLWithPath: temp, isDirectory: true)
         defer {
+            GameController.dataDirectoryOverride = nil
             unsetenv("MS_SOLITAIRE_DATA_DIR")
             unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
             try? FileManager.default.removeItem(atPath: temp)
@@ -199,7 +201,9 @@ enum SelfTest {
         try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
         setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
         setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        GameController.dataDirectoryOverride = URL(fileURLWithPath: temp, isDirectory: true)
         defer {
+            GameController.dataDirectoryOverride = nil
             unsetenv("MS_SOLITAIRE_DATA_DIR")
             unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
             try? FileManager.default.removeItem(atPath: temp)
@@ -272,7 +276,9 @@ enum SelfTest {
         try? FileManager.default.createDirectory(atPath: temp, withIntermediateDirectories: true)
         setenv("MS_SOLITAIRE_DATA_DIR", temp, 1)
         setenv("MS_SOLITAIRE_DISABLE_SOUND", "1", 1)
+        GameController.dataDirectoryOverride = URL(fileURLWithPath: temp, isDirectory: true)
         defer {
+            GameController.dataDirectoryOverride = nil
             unsetenv("MS_SOLITAIRE_DATA_DIR")
             unsetenv("MS_SOLITAIRE_DISABLE_SOUND")
             try? FileManager.default.removeItem(atPath: temp)

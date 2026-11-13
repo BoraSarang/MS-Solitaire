@@ -61,8 +61,7 @@ the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Rules tests 29/29, headless UI/state self-test 346/346, 34 reference screenshots.
-The release build is v0.4.6 (build 10). Quit any running copy and run `./build.sh package` to update
-`~/Applications/MS-Solitaire.app`.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.4.6, build 10).
 
 ## Install
 
