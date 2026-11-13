@@ -46,7 +46,7 @@ struct CollectionChallengeDef: Identifiable, Equatable, Sendable {
         return "event.rule.standard"
     }
 
-    var difficultyKey: String { "collection.difficulty.\(tier)" }
+    var difficultyKey: String { "difficulty.\(tier)" }
 
     func evaluate(game: BaseGame, elapsed: Int,
                   usedUndo: Bool, usedHint: Bool) -> DailyResult {

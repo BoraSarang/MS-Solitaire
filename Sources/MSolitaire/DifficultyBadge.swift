@@ -1,13 +1,14 @@
-// DifficultyBadge.swift — 컬렉션·일일 도전·이벤트에 공통으로 쓰는 난이도 배지.
+// DifficultyBadge.swift — 게임·컬렉션·일일 도전·이벤트에 공통으로 쓰는 난이도 배지.
 
 import SwiftUI
+import MSolitaireKit
 
-enum ChallengeDifficulty {
+enum DifficultyScale {
     /// 표시 범위를 0…3으로 고정한다.
     static func tier(_ raw: Int) -> Int { min(3, max(0, raw)) }
 
     static func titleKey(_ raw: Int) -> String {
-        "collection.difficulty.\(tier(raw))"
+        "difficulty.\(tier(raw))"
     }
 
     static func color(_ raw: Int) -> Color {
@@ -20,15 +21,38 @@ enum ChallengeDifficulty {
     }
 }
 
+/// 자유 플레이 게임의 기본 난이도. 현재 옵션(넘기기 장수·무늬 수)까지 반영한다.
+/// 0=쉬움 … 3=전문가. 목표가 붙는 도전 난이도와 달리 판 자체의 성격만 본다.
+enum GameDifficulty {
+    static func tier(for kind: GameKind, options: GameOptions) -> Int {
+        switch kind {
+        case .klondike:
+            return options.klondikeDraw == 3 ? 2 : 1
+        case .freeCell:
+            return 1
+        case .spider:
+            switch options.spiderSuits {
+            case 4: return 3
+            case 2: return 2
+            default: return 1
+            }
+        case .pyramid:
+            return 1
+        case .triPeaks:
+            return 0
+        }
+    }
+}
+
 struct DifficultyBadge: View {
     let tier: Int
     /// 컬렉션 표지처럼 색 위에 올릴 때는 흰색 글자+검은 반투명 배경을 쓴다.
     var onDark = false
     var compact = false
 
-    private var level: Int { ChallengeDifficulty.tier(tier) }
-    private var color: Color { ChallengeDifficulty.color(level) }
-    private var title: String { L(ChallengeDifficulty.titleKey(level)) }
+    private var level: Int { DifficultyScale.tier(tier) }
+    private var color: Color { DifficultyScale.color(level) }
+    private var title: String { L(DifficultyScale.titleKey(level)) }
 
     var body: some View {
         HStack(spacing: 3) {
@@ -48,6 +72,7 @@ struct DifficultyBadge: View {
         )
         .help(LF("difficulty.help", title))
         .accessibilityLabel(LF("difficulty.help", title))
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     /// 1~4칸 막대로 난이도를 한눈에 보여 준다.

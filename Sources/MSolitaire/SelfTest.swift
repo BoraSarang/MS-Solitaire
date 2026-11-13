@@ -281,6 +281,7 @@ enum SelfTest {
         print("MS-Solitaire — 자체 검사 시작")
         checkLocalization()
         checkSettings()
+        checkGameDifficulty()
         checkSound()
         checkLayouts()
         checkHitTest()
@@ -393,6 +394,33 @@ enum SelfTest {
         expect(!controller.settings.soundEnabled, "효과음 끄기")
         controller.settings.soundEnabled = true
         expect(controller.settings.soundEnabled, "효과음 켜기")
+    }
+
+    private static func checkGameDifficulty() {
+        func tier(_ kind: GameKind, draw: Int = 1, suits: Int = 1) -> Int {
+            GameDifficulty.tier(for: kind,
+                                options: GameOptions(klondikeDraw: draw, spiderSuits: suits))
+        }
+
+        expect(tier(.klondike, draw: 1) == 1 && tier(.klondike, draw: 3) == 2,
+               "클론다이크 1장 보통·3장 어려움")
+        expect(tier(.freeCell) == 1, "프리셀 보통")
+        expect(tier(.pyramid) == 1, "피라미드 보통")
+        expect(tier(.triPeaks) == 0, "트라이픽스 쉬움")
+        expect(tier(.spider, suits: 1) == 1 && tier(.spider, suits: 2) == 2
+               && tier(.spider, suits: 4) == 3, "스파이더 무늬별 난이도")
+
+        let all = GameKind.allCases.flatMap { kind -> [Int] in
+            switch kind {
+            case .klondike: return [1, 3].map { tier(kind, draw: $0) }
+            case .spider: return [1, 2, 4].map { tier(kind, suits: $0) }
+            default: return [tier(kind)]
+            }
+        }
+        expect(all.allSatisfy { (0...3).contains($0) }, "게임 난이도 0~3")
+        expect((0...3).allSatisfy {
+            L(DifficultyScale.titleKey($0)) != DifficultyScale.titleKey($0)
+        }, "게임 난이도 이름 번역")
     }
 
     private static func checkSound() {

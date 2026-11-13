@@ -15,23 +15,37 @@ struct SettingsView: View {
 
             section(L("settings.game")) {
                 row(L("settings.klondike.draw")) {
-                    Picker("", selection: $controller.settings.klondikeDraw) {
-                        Text(L("settings.klondike.one")).tag(1)
-                        Text(L("settings.klondike.three")).tag(3)
+                    HStack(spacing: 10) {
+                        DifficultyBadge(tier: GameDifficulty.tier(
+                            for: .klondike,
+                            options: GameOptions(klondikeDraw: controller.settings.klondikeDraw,
+                                                 spiderSuits: controller.settings.spiderSuits)),
+                            compact: true)
+                        Picker("", selection: $controller.settings.klondikeDraw) {
+                            Text(L("settings.klondike.one")).tag(1)
+                            Text(L("settings.klondike.three")).tag(3)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 240)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 240)
                 }
                 row(L("settings.spider.suits")) {
-                    Picker("", selection: $controller.settings.spiderSuits) {
-                        Text(L("settings.suit.one")).tag(1)
-                        Text(L("settings.suit.two")).tag(2)
-                        Text(L("settings.suit.four")).tag(4)
+                    HStack(spacing: 10) {
+                        DifficultyBadge(tier: GameDifficulty.tier(
+                            for: .spider,
+                            options: GameOptions(klondikeDraw: controller.settings.klondikeDraw,
+                                                 spiderSuits: controller.settings.spiderSuits)),
+                            compact: true)
+                        Picker("", selection: $controller.settings.spiderSuits) {
+                            Text(L("settings.suit.one")).tag(1)
+                            Text(L("settings.suit.two")).tag(2)
+                            Text(L("settings.suit.four")).tag(4)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 240)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 240)
                 }
                 Text(L("settings.note"))
                     .font(.system(size: 11))

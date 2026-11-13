@@ -278,10 +278,10 @@
 "collection.progress" = "Collection progress";
 "collection.cleared" = "%d of %d cleared";
 "collection.attempt" = "Collection";
-"collection.difficulty.0" = "Easy";
-"collection.difficulty.1" = "Normal";
-"collection.difficulty.2" = "Hard";
-"collection.difficulty.3" = "Expert";
+"difficulty.0" = "Easy";
+"difficulty.1" = "Normal";
+"difficulty.2" = "Hard";
+"difficulty.3" = "Expert";
 "difficulty.help" = "Difficulty: %@";
 
 "msg.collection.started" = "Collection challenge started.";

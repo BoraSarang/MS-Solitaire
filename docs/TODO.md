@@ -2,13 +2,15 @@
 > 정리 기준 2026-11-04. 남은 일은 여기 한 곳에만 모은다.
 
 ## ⓪ 다음 세션 시작점
-- **상태**: v0.4.1 품질 개선 구현·검증·패키징 완료 · 실제 창 확인 대기
+- **상태**: v0.4.6 게임 난이도 표시 구현·검증 완료 · 실행 중인 설치본 때문에 패키징 대기 · 실제 창 확인 대기
 - **기준**: 로컬 작업 트리 · 설정 `~/Library/Application Support/MS-Solitaire/`
-- **검증 명령**: `./build.sh test` (규칙 27 + 화면 305) · `./build.sh shots` (31장) · `./build.sh bench`
-- **바로 할 일**: `open ~/Applications/MS-Solitaire.app` 후 ⌘R 다시 시작·설정 > 플레이 자동 이동/클리어 확인
+- **검증 명령**: `./build.sh test` (규칙 29 + 화면 346) · `./build.sh shots` (34장) · `./build.sh bench`
+- **바로 할 일**: 실행 중인 앱 종료 → `./build.sh package` → `open ~/Applications/MS-Solitaire.app` 후 난이도 확인
 
-## ① 진행 중 (v0.4.1 — 품질 개선)
-- [ ] 실제 창에서 다시 시작·자동 이동/클리어 확인
+## ① 진행 중 (v0.4.6 — 게임 난이도)
+- [ ] 실행 중인 앱 종료 후 패키징(v0.4.6, 빌드 10)
+- [ ] 실제 창에서 상단 바·게임 전환 메뉴·설정 난이도 배지 확인
+- [ ] 실제 창에서 다시 시작·자동 이동/클리어 확인 (v0.4.1부터 대기)
 
 ## ② 완료
 - [x] **T-001 프로젝트 부트스트랩** — Package.swift·build.sh·AGENTS.local.md·docs(PLAN/DESIGN/TODO)·i18n 리소스·.gitignore
@@ -39,6 +41,7 @@
 - [x] **T-023b 검증** — `--selftest` **305/305** · PNG 31장 · bench 재확인 · CHANGELOG/README/PLAN/DESIGN 갱신
 - [x] **T-024 패키징** — `~/Applications/MS-Solitaire.app` 4.6MB · v0.4.1(5) · ad-hoc 서명 · 패키지 실행 파일 selftest 305/305
 - [x] **T-025 비공개 GitHub** — `BoraSarang/MS-Solitaire` private · README en/ko 보강 · About 설명·토픽 12개 · PR #1 squash merge(`3c54e91`) · 릴리스 없음
+- [x] **T-026 게임 난이도 표시** — 자유 플레이 5게임 기본 난이도(옵션 반영) · 상단 바·게임 메뉴·설정·통계·도움말 배지 · `difficulty.*` 키 통일 · 자체 검사 346/346
 
 ## ③ Perf 이슈
 - (2026-11-04 `--bench`, 스파이더 104장, 디버그 빌드) 레이아웃 0.08ms · 보드 Canvas 1.74ms · 루트 오프스크린 53.4ms · 인코딩 2.30ms.

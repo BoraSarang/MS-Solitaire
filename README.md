@@ -8,13 +8,15 @@ All deals, challenges, and collections are generated locally — no Microsoft as
 
 ## Games
 
-| Game | Rules |
-|---|---|
-| Klondike | Draw one or three, unlimited redeals, standard scoring |
-| FreeCell | Four free cells, supermove, eight columns |
-| Spider | One, two, or four suits, five stock deals, K→A runs |
-| Pyramid | Pairs sum to 13, kings alone, three stock passes |
-| TriPeaks | Three peaks, one stock pass, king–ace wrap, streak scoring |
+| Game | Difficulty | Rules |
+|---|---|---|
+| Klondike | Normal (draw 1) · Hard (draw 3) | Draw one or three, unlimited redeals, standard scoring |
+| FreeCell | Normal | Four free cells, supermove, eight columns |
+| Spider | Normal (1 suit) · Hard (2) · Expert (4) | One, two, or four suits, five stock deals, K→A runs |
+| Pyramid | Normal | Pairs sum to 13, kings alone, three stock passes |
+| TriPeaks | Easy | Three peaks, one stock pass, king–ace wrap, streak scoring |
+
+The same difficulty badge appears in the top bar, the game-switch menu, Settings, Statistics, and How to Play.
 
 ## Daily Challenges & Star Club
 
@@ -52,13 +54,15 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.4.5 — all five games playable, plus difficulty badges (Easy/Normal/Hard/Expert) across collections,
-daily challenges, and events, daily challenges with a date picker (last month through today),
-a rotating daily event, the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
+v0.4.6 — all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
+plus difficulty badges (Easy/Normal/Hard/Expert) across collections, daily challenges, and events,
+daily challenges with a date picker (last month through today), a rotating daily event,
+the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
-Rules tests 29/29, headless UI/state self-test 339/339, 34 reference screenshots.
-The packaged app is installed at `~/Applications/MS-Solitaire.app` (v0.4.5, build 9).
+Rules tests 29/29, headless UI/state self-test 346/346, 34 reference screenshots.
+The release build is v0.4.6 (build 10). Quit any running copy and run `./build.sh package` to update
+`~/Applications/MS-Solitaire.app`.
 
 ## Install
 

@@ -37,9 +37,12 @@ struct StatsView: View {
                         HStack(spacing: 8) {
                             Text(L(kind.titleKey))
                                 .font(.system(size: 13, weight: .semibold))
+                            DifficultyBadge(tier: controller.difficultyTier(for: kind),
+                                            compact: true)
                             Text(L(kind.subtitleKey))
                                 .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
                         .gridCellAnchor(.leading)
                         value("\(stat.played)")

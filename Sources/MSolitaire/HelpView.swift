@@ -34,8 +34,12 @@ struct HelpView: View {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(GameKind.allCases, id: \.self) { kind in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(L("help.\(kind.rawValue.lowercased()).title"))
-                            .font(.system(size: 13, weight: .semibold))
+                        HStack(spacing: 8) {
+                            Text(L("help.\(kind.rawValue.lowercased()).title"))
+                                .font(.system(size: 13, weight: .semibold))
+                            DifficultyBadge(tier: controller.difficultyTier(for: kind),
+                                            compact: true)
+                        }
                         Text(L("help.\(kind.rawValue.lowercased()).body"))
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)

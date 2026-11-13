@@ -1299,6 +1299,18 @@ final class GameController: ObservableObject {
     var moves: Int { game.moves }
     var status: GameStatus { game.status }
 
+    /// 현재 판의 난이도(0=쉬움 … 3=전문가). 진행 중 옵션을 그대로 반영한다.
+    var currentDifficultyTier: Int { difficultyTier(for: kind) }
+
+    /// 지정한 게임의 난이도. 다른 게임은 설정의 기본 옵션으로 계산한다.
+    func difficultyTier(for kind: GameKind) -> Int {
+        let options = kind == self.kind
+            ? game.options
+            : GameOptions(klondikeDraw: settings.klondikeDraw,
+                          spiderSuits: settings.spiderSuits)
+        return GameDifficulty.tier(for: kind, options: options)
+    }
+
     var elapsedText: String {
         let minutes = elapsed / 60
         let seconds = elapsed % 60

@@ -278,10 +278,10 @@
 "collection.progress" = "컬렉션 진행";
 "collection.cleared" = "%d/%d 완료";
 "collection.attempt" = "컬렉션";
-"collection.difficulty.0" = "쉬움";
-"collection.difficulty.1" = "보통";
-"collection.difficulty.2" = "어려움";
-"collection.difficulty.3" = "전문가";
+"difficulty.0" = "쉬움";
+"difficulty.1" = "보통";
+"difficulty.2" = "어려움";
+"difficulty.3" = "전문가";
 "difficulty.help" = "난이도: %@";
 
 "msg.collection.started" = "컬렉션 도전을 시작합니다.";
