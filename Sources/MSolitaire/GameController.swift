@@ -500,6 +500,19 @@ final class GameController: ObservableObject {
     /// 결과 패널에서 오늘의 도전으로 돌아올 때 다시 열 날짜(일일·이벤트).
     var dailyReturnDay: String?
 
+    /// 진행 중인 일일·이벤트 도전의 날짜. 도전 중에 목록을 다시 열면 이 날짜로 돌아간다.
+    var activeDailyDay: String? {
+        guard let active = activeChallenge,
+              active.mode == .daily || active.mode == .event else { return nil }
+        return active.id
+    }
+
+    /// 오늘의 도전 화면을 열 때 보여 줄 날짜.
+    /// 명시한 날짜 → 결과 패널 복귀 날짜 → 진행 중인 도전 날짜 → 오늘 순서.
+    func dailyLandingDay(requested: String? = nil) -> String {
+        requested ?? dailyReturnDay ?? activeDailyDay ?? today
+    }
+
     /// 날짜 선택 범위의 시작 — 지난달 1일.
     var dailyWindowStart: String {
         DailyClock.addMonths(DailyClock.startOfMonth(today), by: -1)

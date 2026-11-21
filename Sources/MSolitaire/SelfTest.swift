@@ -72,6 +72,25 @@ enum SelfTest {
             board(.klondike)
         }
 
+        // 카드 앞면 확대 — 모서리 인덱스와 첫 핍의 간격, 스페이드/클럽 한 붓 경로 확인용.
+        emit("card-probe",
+             VStack(spacing: 18) {
+                 HStack(spacing: 18) {
+                     CardFaceProbe(rank: .eight, suit: .spades, scale: 2.4)
+                     CardFaceProbe(rank: .four, suit: .spades, scale: 2.4)
+                     CardFaceProbe(rank: .ten, suit: .spades, scale: 2.4)
+                     CardFaceProbe(rank: .nine, suit: .spades, scale: 2.4)
+                 }
+                 HStack(spacing: 18) {
+                     CardFaceProbe(rank: .seven, suit: .hearts, scale: 2.4)
+                     CardFaceProbe(rank: .ten, suit: .diamonds, scale: 2.4)
+                     CardFaceProbe(rank: .three, suit: .clubs, scale: 2.4)
+                     CardFaceProbe(rank: .ace, suit: .spades, scale: 2.4)
+                 }
+             }
+             .padding(18)
+             .background(Color(hex: "#1E5B3A")))
+
         controller.settings.table = "green"
         controller.settings.back = "lattice"
         emit("settings-ko", SettingsView(controller: controller).frame(width: 540, height: 640))
@@ -314,6 +333,7 @@ enum SelfTest {
         checkChallengePersistence()
         checkAutoPlay()
         checkRestart()
+        checkCardArt()
         checkRender()
 
         print("")
@@ -351,6 +371,100 @@ enum SelfTest {
 
     private static func card(_ rank: Rank, _ suit: Suit, up: Bool = true) -> Card {
         Card(id: rank.rawValue * 4 + suit.rawValue, suit: suit, rank: rank, isFaceUp: up)
+    }
+
+    // MARK: 카드 그림 검사용
+
+    /// 카드 앞면 하나를 확대해 그리는 검사용 뷰. 실제 `drawCardFace`를 그대로 쓴다.
+    struct CardFaceProbe: View {
+        let rank: Rank
+        let suit: Suit
+        let scale: CGFloat
+
+        var body: some View {
+            Canvas { context, _ in
+                var ctx = context
+                ctx.scaleBy(x: scale, y: scale)
+                drawCardFace(&ctx, card: Card(id: 0, suit: suit, rank: rank),
+                             rect: CGRect(x: 0, y: 0, width: Metrics.cardW, height: Metrics.cardH))
+            }
+            .frame(width: Metrics.cardW * scale, height: Metrics.cardH * scale)
+            .background(Color.white)
+        }
+    }
+
+    /// 무늬 하나만 확대해 그리는 검사용 뷰(핍 크기별 이음매 확인).
+    struct SuitProbe: View {
+        let suit: Suit
+        let size: CGFloat
+        let scale: CGFloat
+
+        var body: some View {
+            Canvas { context, _ in
+                var ctx = context
+                ctx.scaleBy(x: scale, y: scale)
+                drawSuit(&ctx, suit: suit, cx: size, cy: size, size: size, color: .black)
+            }
+            .frame(width: size * 2 * scale, height: size * 2 * scale)
+            .background(Color.white)
+        }
+    }
+
+    /// CGImage를 위→아래 순서의 회색 픽셀로 읽는다.
+    private static func grayPixels(_ image: CGImage) -> (w: Int, h: Int, data: [UInt8])? {
+        let w = image.width, h = image.height
+        guard w > 0, h > 0 else { return nil }
+        var data = [UInt8](repeating: 255, count: w * h)
+        let ok = data.withUnsafeMutableBytes { buffer -> Bool in
+            guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h,
+                                      bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            // 투명 배경 이미지를 회색 문맥에 그리면 바깥이 검게 남아 카드와 붙는다.
+            ctx.setFillColor(gray: 1, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+            // CGBitmapContext의 메모리는 위→아래 순서다(좌표계만 아래→위). 그대로 그린다.
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return ok ? (w, h, data) : nil
+    }
+
+    /// 영역 안의 어두운 픽셀 덩어리(4방향 연결) 수와 각 덩어리의 x 범위.
+    private static func darkBlobs(_ px: (w: Int, h: Int, data: [UInt8]),
+                                  x0: Int, y0: Int, x1: Int, y1: Int)
+        -> [(minX: Int, maxX: Int, minY: Int, maxY: Int, count: Int)] {
+        let w = px.w
+        let width = max(0, x1 - x0), height = max(0, y1 - y0)
+        guard width > 0, height > 0 else { return [] }
+        var seen = [Bool](repeating: false, count: width * height)
+        func dark(_ x: Int, _ y: Int) -> Bool {
+            guard x >= x0, x < x1, y >= y0, y < y1 else { return false }
+            return px.data[y * w + x] < 100
+        }
+        var blobs: [(Int, Int, Int, Int, Int)] = []
+        for y in 0..<height {
+            for x in 0..<width where dark(x0 + x, y0 + y) && !seen[y * width + x] {
+                var stack = [(x, y)]
+                seen[y * width + x] = true
+                var minX = x, maxX = x, minY = y, maxY = y, count = 0
+                while let (cx, cy) = stack.popLast() {
+                    count += 1
+                    minX = min(minX, cx); maxX = max(maxX, cx)
+                    minY = min(minY, cy); maxY = max(maxY, cy)
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let nx = cx + dx, ny = cy + dy
+                        if dark(x0 + nx, y0 + ny) && !seen[ny * width + nx] {
+                            seen[ny * width + nx] = true
+                            stack.append((nx, ny))
+                        }
+                    }
+                }
+                if count > 20 { blobs.append((minX, maxX, minY, maxY, count)) }
+            }
+        }
+        return blobs.map { (minX: x0 + $0.0, maxX: x0 + $0.1,
+                            minY: y0 + $0.2, maxY: y0 + $0.3, count: $0.4) }
     }
 
     // MARK: 검사
@@ -508,7 +622,8 @@ enum SelfTest {
         controller.tapStock()
         expect(controller.game.pile(stock).count == 23, "클론다이크 스톡 1장 넘김",
                "\(controller.game.pile(stock).count)")
-        expect(controller.game.pile(waste).count == 1, "클론다이크 웨이스트 1장")
+        expect(controller.game.pile(waste).count == 1, "클론다이크 웨이스트 1장",
+               "\(controller.game.pile(waste).count)")
         var layout = BoardLayout.make(game: controller.game, kind: .klondike)
         expect(layout.cards.filter { $0.pile == waste }.count == 1,
                "1장 모드는 웨이스트 1장만 표시")
@@ -902,6 +1017,8 @@ enum SelfTest {
                "고정 시드로 시작")
         expect(controller.game.options == DailyChallenge.make(day: day, kind: .klondike).options,
                "도전 옵션 적용")
+        expect(controller.dailyLandingDay() == day,
+               "도전 중 목록은 도전 날짜로 열림", controller.dailyLandingDay())
 
         controller.startDaily(kind: .klondike, day: day)
         expect(controller.activeChallenge != nil, "진행 중 도전 유지")
@@ -910,6 +1027,8 @@ enum SelfTest {
         expect(controller.dailyState.dailyResult(day: day, kind: .klondike)?.outcome == .abandoned,
                "새 게임은 기권 처리")
         expect(controller.activeChallenge == nil, "기권 후 도전 해제")
+        expect(controller.dailyLandingDay() == today,
+               "도전 없으면 목록은 오늘로 열림", controller.dailyLandingDay())
         expect(controller.dailyState.dailyResult(day: day, kind: .klondike)?.stars == 0,
                "기권은 별 없음")
 
@@ -922,6 +1041,8 @@ enum SelfTest {
         controller.startEvent(day: eventDay)
         expect(controller.activeChallenge?.mode == .event, "이벤트 시작")
         expect(controller.activeChallenge?.ranked == true, "첫 이벤트는 순위전")
+        expect(controller.dailyLandingDay() == eventDay,
+               "이벤트 중 목록은 이벤트 날짜로 열림", controller.dailyLandingDay())
         expect(controller.game.options == DailyEvent.make(day: eventDay).options,
                "이벤트 옵션 적용")
         controller.newGame(kind: .klondike)
@@ -1436,6 +1557,76 @@ enum SelfTest {
                "진행 중 도전 복원", restored.activeChallenge?.id ?? "nil")
         expect(restored.activeChallenge?.ranked == true, "순위전 상태 복원")
         restored.newGame(kind: .klondike)
+    }
+
+    // MARK: v0.4.7 카드 그림(모서리 인덱스·스페이드 한 붓)
+
+    private static func checkCardArt() {
+        // 1) 무늬는 한 개의 닫힌 경로여야 한다. 머리·줄기를 따로 채우면
+        //    실제 창(타일 래스터화)에서 경계에 밝은 틈이 생겨 "핍 둘레 둥근 테두리"처럼 보였다.
+        for (suit, name) in [(Suit.spades, "스페이드"), (.clubs, "클럽")] {
+            guard let path = SuitArt.paths[suit] else {
+                expect(false, "\(name) 경로 생성")
+                continue
+            }
+            var moves = 0
+            path.cgPath.applyWithBlock { element in
+                if element.pointee.type == .moveToPoint { moves += 1 }
+            }
+            expect(moves == 1, "\(name) 한 붓 경로", "하위 경로 \(moves)개")
+
+            // 1b) 실제 크기(인덱스 9px, 핍 10·14·20px)에서도 머리와 줄기 사이가
+            //     벌어지지 않고 한 덩어리로 채워져야 한다.
+            for size in [CGFloat(9), 10, 14, 20] {
+                let renderer = ImageRenderer(content: SuitProbe(suit: suit, size: size, scale: 8))
+                guard let image = renderer.cgImage, let px = grayPixels(image) else {
+                    expect(false, "\(name) \(Int(size))px 렌더")
+                    continue
+                }
+                let blobs = darkBlobs(px, x0: 0, y0: 0, x1: image.width, y1: image.height)
+                expect(blobs.count == 1, "\(name) \(Int(size))px 한 덩어리",
+                       "덩어리 \(blobs.count)개")
+            }
+        }
+
+        // 2) 모서리 인덱스 무늬와 가장 가까운 핍이 한 덩어리로 붙지 않아야 한다.
+        //    예전 12pt·(12,28) 배치는 4·7·8의 첫 핍과 겹쳐 "핍 옆 둥근 혹"이 생겼다.
+        let scale: CGFloat = 4
+        for (rank, name) in [(Rank.four, "4"), (.seven, "7"), (.eight, "8"), (.ten, "10")] {
+            let renderer = ImageRenderer(content: CardFaceProbe(rank: rank, suit: .spades, scale: scale))
+            guard let image = renderer.cgImage, let px = grayPixels(image) else {
+                expect(false, "\(name)♠ 카드 렌더")
+                continue
+            }
+            // ImageRenderer는 화면 배율(2x)로 그리므로, 디자인 좌표 → 픽셀 배율을 이미지에서 구한다.
+            let u = CGFloat(image.width) / Metrics.cardW
+            func unit(_ value: CGFloat) -> Int { Int((value * u).rounded()) }
+            let tl = darkBlobs(px, x0: 0, y0: unit(21), x1: unit(36), y1: unit(30))
+            expect(tl.count == 2, "\(name)♠ 왼쪽 위 인덱스·핍 분리",
+                   "덩어리 \(tl.count)개 \(tl)")
+            let br = darkBlobs(px, x0: unit(52), y0: unit(80), x1: unit(80), y1: unit(90))
+            expect(br.count == 2, "\(name)♠ 오른쪽 아래 인덱스·핍 분리",
+                   "덩어리 \(br.count)개 \(br)")
+        }
+
+        // 3) 핍끼리 겹치지 않아야 한다. 9·10은 예전 배치(30pt 간격·16pt 핍)에서
+        //    가운데 열이 양쪽 열과 6px 겹쳐 한 덩어리로 보였다.
+        let rect = CGRect(x: 0, y: 0, width: Metrics.cardW, height: Metrics.cardH)
+        for value in 1...10 {
+            guard let rank = Rank(rawValue: value) else { continue }
+            let layout = pipLayout(rank: rank, in: rect)
+            guard layout.centers.count > 1 else { continue }
+            var closest = CGFloat.greatestFiniteMagnitude
+            for i in layout.centers.indices {
+                for j in layout.centers.indices where j > i {
+                    let dx = layout.centers[i].x - layout.centers[j].x
+                    let dy = layout.centers[i].y - layout.centers[j].y
+                    closest = min(closest, (dx * dx + dy * dy).squareRoot())
+                }
+            }
+            expect(closest >= layout.size, "\(value) 핍끼리 겹치지 않음",
+                   "가장 가까운 중심 \(Int(closest))px · 핍 \(Int(layout.size))px")
+        }
     }
 
     private static func checkRender() {

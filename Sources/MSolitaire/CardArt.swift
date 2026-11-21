@@ -25,65 +25,95 @@ func smoothClosedPath(_ points: [CGPoint]) -> Path {
     return path
 }
 
+/// 무늬 한 벌을 원점·크기 1 기준으로 **한 번만** 만들어 둔다.
+///
+/// 스페이드·클럽은 머리와 줄기를 각각 따로 채우면 두 도형이 만나는 경계에
+/// 가는 틈(밝은 선)이 생길 수 있다. 실제 창에서는 캔버스가 타일로 래스터화되며
+/// 이 틈이 "핍 가운데 둥근 테두리"처럼 보였다. 그래서 두 도형을 합집합으로
+/// 합쳐 **한 개의 닫힌 경로**로 채운다. 합집합은 시작할 때 한 번만 계산한다.
+enum SuitArt {
+    static let paths: [Suit: Path] = {
+        var map: [Suit: Path] = [:]
+        map[.diamonds] = smoothClosedPath([
+            CGPoint(x: 0, y: -0.5), CGPoint(x: 0.5, y: 0),
+            CGPoint(x: 0, y: 0.5), CGPoint(x: -0.5, y: 0),
+        ])
+        map[.hearts] = smoothClosedPath([
+            CGPoint(x: 0, y: 0.45),
+            CGPoint(x: -0.50, y: 0.00), CGPoint(x: -0.45, y: -0.30),
+            CGPoint(x: -0.18, y: -0.34), CGPoint(x: 0, y: -0.12),
+            CGPoint(x: 0.18, y: -0.34), CGPoint(x: 0.45, y: -0.30),
+            CGPoint(x: 0.50, y: 0.00),
+        ])
+        map[.spades] = spadePath()
+        map[.clubs] = clubPath()
+        return map
+    }()
+
+    private static func spadeHead() -> Path {
+        var head = Path()
+        head.move(to: CGPoint(x: 0, y: -0.50))
+        head.addCurve(to: CGPoint(x: 0.46, y: 0.03),
+                      control1: CGPoint(x: 0.12, y: -0.34),
+                      control2: CGPoint(x: 0.46, y: -0.13))
+        head.addCurve(to: CGPoint(x: 0, y: 0.11),
+                      control1: CGPoint(x: 0.46, y: 0.24),
+                      control2: CGPoint(x: 0.18, y: 0.22))
+        head.addCurve(to: CGPoint(x: -0.46, y: 0.03),
+                      control1: CGPoint(x: -0.18, y: 0.22),
+                      control2: CGPoint(x: -0.46, y: 0.24))
+        head.addCurve(to: CGPoint(x: 0, y: -0.50),
+                      control1: CGPoint(x: -0.46, y: -0.13),
+                      control2: CGPoint(x: -0.12, y: -0.34))
+        head.closeSubpath()
+        return head
+    }
+
+    private static func stem(halfTop: CGFloat, halfBottom: CGFloat,
+                             top: CGFloat, bottom: CGFloat,
+                             bulge: CGFloat) -> Path {
+        var stem = Path()
+        stem.move(to: CGPoint(x: -halfTop, y: top))
+        stem.addLine(to: CGPoint(x: halfTop, y: top))
+        stem.addLine(to: CGPoint(x: halfBottom, y: bottom))
+        stem.addQuadCurve(to: CGPoint(x: -halfBottom, y: bottom),
+                          control: CGPoint(x: 0, y: bulge))
+        stem.closeSubpath()
+        return stem
+    }
+
+    private static func spadePath() -> Path {
+        // 줄기 꼭대기를 머리 **안쪽**(-0.06)까지 올리고 조금 넓힌다. 예전에는
+        // 꼭대기가 0.04라 머리 아래 가장자리(가운데 0.11, 옆 0.19)보다 아래에
+        // 있어, 머리 양옆과 줄기 사이에 얇은 V자 틈이 남았다. 9·10처럼 핍이
+        // 작으면 이 틈이 "핍 아래 둥근 테두리"로 보였다.
+        spadeHead().union(stem(halfTop: 0.14, halfBottom: 0.20,
+                               top: -0.06, bottom: 0.48, bulge: 0.36))
+    }
+
+    private static func clubPath() -> Path {
+        let r: CGFloat = 0.23
+        var path = Path()
+        for (dx, dy) in [(0.0, -0.21), (-0.27, 0.10), (0.27, 0.10)] {
+            let circle = Path(ellipseIn: CGRect(x: dx - r, y: dy - r,
+                                                width: r * 2, height: r * 2))
+            path = path.isEmpty ? circle : path.union(circle)
+        }
+        // 줄기 꼭대기를 0으로 올려 세 원의 가운데까지 채운다. 예전 0.06에서는
+        // 위 원(아래끝 0.02)과 줄기 사이에 0.04짜리 틈이 남아 클럽 가운데에
+        // 흰 홈이 생겼다(합집합이 구멍 있는 두 하위 경로가 됨).
+        return path.union(stem(halfTop: 0.10, halfBottom: 0.19,
+                               top: 0.0, bottom: 0.48, bulge: 0.37))
+    }
+}
+
 func drawSuit(_ ctx: inout GraphicsContext, suit: Suit, cx: CGFloat, cy: CGFloat,
               size: CGFloat, color: Color) {
-    let s = size
-    switch suit {
-    case .diamonds:
-        ctx.fill(smoothClosedPath([
-            CGPoint(x: cx, y: cy - s / 2), CGPoint(x: cx + s / 2, y: cy),
-            CGPoint(x: cx, y: cy + s / 2), CGPoint(x: cx - s / 2, y: cy),
-        ]), with: .color(color))
-    case .hearts:
-        ctx.fill(smoothClosedPath([
-            CGPoint(x: cx, y: cy + s * 0.45),
-            CGPoint(x: cx - s * 0.50, y: cy + s * 0.00), CGPoint(x: cx - s * 0.45, y: cy - s * 0.30),
-            CGPoint(x: cx - s * 0.18, y: cy - s * 0.34), CGPoint(x: cx, y: cy - s * 0.12),
-            CGPoint(x: cx + s * 0.18, y: cy - s * 0.34), CGPoint(x: cx + s * 0.45, y: cy - s * 0.30),
-            CGPoint(x: cx + s * 0.50, y: cy + s * 0.00),
-        ]), with: .color(color))
-    case .spades:
-        var head = Path()
-        head.move(to: CGPoint(x: cx, y: cy - s * 0.50))
-        head.addCurve(to: CGPoint(x: cx + s * 0.46, y: cy + s * 0.03),
-                      control1: CGPoint(x: cx + s * 0.12, y: cy - s * 0.34),
-                      control2: CGPoint(x: cx + s * 0.46, y: cy - s * 0.13))
-        head.addCurve(to: CGPoint(x: cx, y: cy + s * 0.11),
-                      control1: CGPoint(x: cx + s * 0.46, y: cy + s * 0.24),
-                      control2: CGPoint(x: cx + s * 0.18, y: cy + s * 0.22))
-        head.addCurve(to: CGPoint(x: cx - s * 0.46, y: cy + s * 0.03),
-                      control1: CGPoint(x: cx - s * 0.18, y: cy + s * 0.22),
-                      control2: CGPoint(x: cx - s * 0.46, y: cy + s * 0.24))
-        head.addCurve(to: CGPoint(x: cx, y: cy - s * 0.50),
-                      control1: CGPoint(x: cx - s * 0.46, y: cy - s * 0.13),
-                      control2: CGPoint(x: cx - s * 0.12, y: cy - s * 0.34))
-        head.closeSubpath()
-        ctx.fill(head, with: .color(color))
-
-        var stem = Path()
-        stem.move(to: CGPoint(x: cx - s * 0.10, y: cy + s * 0.04))
-        stem.addLine(to: CGPoint(x: cx + s * 0.10, y: cy + s * 0.04))
-        stem.addLine(to: CGPoint(x: cx + s * 0.20, y: cy + s * 0.48))
-        stem.addQuadCurve(to: CGPoint(x: cx - s * 0.20, y: cy + s * 0.48),
-                          control: CGPoint(x: cx, y: cy + s * 0.36))
-        stem.closeSubpath()
-        ctx.fill(stem, with: .color(color))
-    case .clubs:
-        let r = s * 0.23
-        for (dx, dy) in [(0.0, -s * 0.21), (-s * 0.27, s * 0.10), (s * 0.27, s * 0.10)] {
-            ctx.fill(Path(ellipseIn: CGRect(x: cx + dx - r, y: cy + dy - r,
-                                            width: r * 2, height: r * 2)),
-                     with: .color(color))
-        }
-        var stem = Path()
-        stem.move(to: CGPoint(x: cx - s * 0.10, y: cy + s * 0.06))
-        stem.addLine(to: CGPoint(x: cx + s * 0.10, y: cy + s * 0.06))
-        stem.addLine(to: CGPoint(x: cx + s * 0.19, y: cy + s * 0.48))
-        stem.addQuadCurve(to: CGPoint(x: cx - s * 0.19, y: cy + s * 0.48),
-                          control: CGPoint(x: cx, y: cy + s * 0.37))
-        stem.closeSubpath()
-        ctx.fill(stem, with: .color(color))
-    }
+    guard let unit = SuitArt.paths[suit] else { return }
+    var local = ctx
+    local.translateBy(x: cx, y: cy)
+    local.scaleBy(x: size, y: size)
+    local.fill(unit, with: .color(color))
 }
 
 func cardRect(_ rect: CGRect) -> Path {
@@ -113,24 +143,23 @@ func drawCardFace(_ ctx: inout GraphicsContext, card: Card, rect: CGRect) {
     ctx.fill(cardRect(rect), with: .color(Palette.cardFace))
     ctx.stroke(cardRect(rect), with: .color(Palette.cardLine), lineWidth: 1)
 
+    // 모서리 인덱스 무늬는 첫 핍과 **떨어뜨린다**. 예전에는 12pt·(12,28)이라
+    // 4·5·6·7·8의 첫 핍(왼쪽 위)과 0.7~1.6px 겹쳐, 두 도형이 한 덩어리로 붙어
+    // "핍 옆에 둥근 혹"처럼 보였다. 9pt·(9, 26.5)로 줄이고 바깥으로 옮겨
+    // 가장 가까운 4의 핍(왼쪽 끝 15)과도 1.8px 띄운다.
     ctx.draw(Text(card.rank.label).font(CardFonts.corner).foregroundStyle(color),
              at: CGPoint(x: x + 7, y: y + 5), anchor: .topLeading)
-    drawSuit(&ctx, suit: card.suit, cx: x + 12, cy: y + 28, size: 12, color: color)
+    drawSuit(&ctx, suit: card.suit, cx: x + 9, cy: y + 26.5, size: 9, color: color)
     ctx.draw(Text(card.rank.label).font(CardFonts.corner).foregroundStyle(color),
              at: CGPoint(x: x + rect.width - 7, y: y + rect.height - 5), anchor: .bottomTrailing)
-    drawSuit(&ctx, suit: card.suit, cx: x + rect.width - 12, cy: y + rect.height - 28,
-             size: 12, color: color)
+    drawSuit(&ctx, suit: card.suit, cx: x + rect.width - 9, cy: y + rect.height - 26.5,
+             size: 9, color: color)
 
     if card.rank.rawValue <= 10 {
-        let size = pipSize[card.rank.rawValue] ?? 20
-        let inset: CGFloat = card.rank.rawValue >= 9 ? 30 : 26
-        let insetY: CGFloat = card.rank.rawValue >= 9 ? 29 : 26
-        let ax0 = x + inset, ay0 = y + insetY
-        let ax1 = x + rect.width - inset, ay1 = y + rect.height - insetY
-        for (fx, fy) in pips[card.rank.rawValue] ?? [] {
-            drawSuit(&ctx, suit: card.suit,
-                     cx: ax0 + (ax1 - ax0) * fx, cy: ay0 + (ay1 - ay0) * fy,
-                     size: size, color: color)
+        let layout = pipLayout(rank: card.rank, in: rect)
+        for center in layout.centers {
+            drawSuit(&ctx, suit: card.suit, cx: center.x, cy: center.y,
+                     size: layout.size, color: color)
         }
     } else {
         let inner = CGRect(x: x + 14, y: y + 16, width: rect.width - 28, height: rect.height - 32)
@@ -139,6 +168,22 @@ func drawCardFace(_ ctx: inout GraphicsContext, card: Card, rect: CGRect) {
                  at: CGPoint(x: rect.midX, y: rect.midY - 14), anchor: .center)
         drawSuit(&ctx, suit: card.suit, cx: rect.midX, cy: rect.midY + 26, size: 20, color: color)
     }
+}
+
+/// 카드 가운데 핍의 중심과 크기. 그리기와 자체 검사가 같은 값을 쓴다.
+///
+/// 9·10은 가운데 열 핍이 양쪽 열과 붙지 않도록 좌우를 조금 더 벌린다.
+/// (예전 30pt 간격 + 16pt 핍은 가운데 열과 6px 겹쳐 한 덩어리로 보였다.)
+func pipLayout(rank: Rank, in rect: CGRect) -> (centers: [CGPoint], size: CGFloat) {
+    guard rank.rawValue <= 10, let table = pips[rank.rawValue] else { return ([], 0) }
+    let size = pipSize[rank.rawValue] ?? 20
+    let inset: CGFloat = rank.rawValue >= 9 ? 24 : 26
+    let insetY: CGFloat = 26
+    let ax0 = rect.minX + inset, ay0 = rect.minY + insetY
+    let ax1 = rect.maxX - inset, ay1 = rect.maxY - insetY
+    return (table.map {
+        CGPoint(x: ax0 + (ax1 - ax0) * $0.0, y: ay0 + (ay1 - ay0) * $0.1)
+    }, size)
 }
 
 func drawCardBack(_ ctx: inout GraphicsContext, rect: CGRect, style: String, theme: BackTheme) {
