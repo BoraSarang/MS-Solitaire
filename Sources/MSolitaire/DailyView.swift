@@ -10,14 +10,13 @@ struct DailyView: View {
     private let gold = Color(hex: "#B8860B")
 
     /// 달력에서 고른 날짜. 범위(지난달 1일~오늘)를 벗어나면 화면에 들어올 때 오늘로 맞춘다.
+    /// 시작 날짜는 `controller.dailyLandingDay`가 정한다(명시한 날짜 → 결과 복귀 → 진행 중 도전 → 오늘).
     @State private var selectedDay: String
     @State private var showCalendar = false
 
     init(controller: GameController, initialDay: String? = nil) {
         _controller = ObservedObject(wrappedValue: controller)
-        _selectedDay = State(initialValue: initialDay
-            ?? controller.dailyReturnDay
-            ?? DailyClock.todayKey())
+        _selectedDay = State(initialValue: controller.dailyLandingDay(requested: initialDay))
     }
 
     private var day: String { selectedDay }
