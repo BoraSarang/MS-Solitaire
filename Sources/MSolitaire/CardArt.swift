@@ -203,7 +203,9 @@ func drawTreasureMark(_ ctx: inout GraphicsContext, rect: CGRect) {
 func pipLayout(rank: Rank, in rect: CGRect) -> (centers: [CGPoint], size: CGFloat) {
     guard rank.rawValue <= 10, let table = pips[rank.rawValue] else { return ([], 0) }
     let size = pipSize[rank.rawValue] ?? 20
-    let inset: CGFloat = rank.rawValue >= 9 ? 24 : 26
+    // 7·8은 가운데 핍이 양쪽 열과 가까워 26pt 여백 + 20pt 핍이면 네 핍이 한 덩어리로 붙는다.
+    // 열을 3pt 바깥으로 옮기고 핍을 16pt로 줄여 중심 간격 17pt를 확보한다(겹침 0).
+    let inset: CGFloat = rank.rawValue >= 9 ? 24 : (rank.rawValue >= 7 ? 23 : 26)
     let insetY: CGFloat = 26
     let ax0 = rect.minX + inset, ay0 = rect.minY + insetY
     let ax1 = rect.maxX - inset, ay1 = rect.maxY - insetY
