@@ -137,7 +137,8 @@ func drawHighlight(_ ctx: inout GraphicsContext, rect: CGRect, color: Color = Pa
                with: .color(color), lineWidth: lineWidth)
 }
 
-func drawCardFace(_ ctx: inout GraphicsContext, card: Card, rect: CGRect) {
+func drawCardFace(_ ctx: inout GraphicsContext, card: Card, rect: CGRect,
+                  treasure: Bool = false) {
     let color = card.isRed ? Palette.red : Palette.black
     let x = rect.minX, y = rect.minY
     ctx.fill(cardRect(rect), with: .color(Palette.cardFace))
@@ -168,6 +169,31 @@ func drawCardFace(_ ctx: inout GraphicsContext, card: Card, rect: CGRect) {
                  at: CGPoint(x: rect.midX, y: rect.midY - 14), anchor: .center)
         drawSuit(&ctx, suit: card.suit, cx: rect.midX, cy: rect.midY + 26, size: 20, color: color)
     }
+
+    if treasure { drawTreasureMark(&ctx, rect: rect) }
+}
+
+/// 오늘의 보물 카드 표시: 금테 + 왼쪽 아래 작은 별.
+/// 카드 정보(무늬·랭크)를 가리지 않도록 테두리와 빈 모서리만 쓴다.
+func drawTreasureMark(_ ctx: inout GraphicsContext, rect: CGRect) {
+    let ring = cardRect(rect.insetBy(dx: 1.5, dy: 1.5))
+    ctx.stroke(ring, with: .color(Palette.treasure), lineWidth: 2)
+
+    let cx = rect.minX + 11, cy = rect.maxY - 11
+    let s: CGFloat = 4.5
+    let star = Path { path in
+        path.move(to: CGPoint(x: cx, y: cy - s))
+        path.addQuadCurve(to: CGPoint(x: cx + s, y: cy),
+                          control: CGPoint(x: cx + 1, y: cy - 1))
+        path.addQuadCurve(to: CGPoint(x: cx, y: cy + s),
+                          control: CGPoint(x: cx + 1, y: cy + 1))
+        path.addQuadCurve(to: CGPoint(x: cx - s, y: cy),
+                          control: CGPoint(x: cx - 1, y: cy + 1))
+        path.addQuadCurve(to: CGPoint(x: cx, y: cy - s),
+                          control: CGPoint(x: cx - 1, y: cy - 1))
+        path.closeSubpath()
+    }
+    ctx.fill(star, with: .color(Palette.treasure))
 }
 
 /// 카드 가운데 핍의 중심과 크기. 그리기와 자체 검사가 같은 값을 쓴다.

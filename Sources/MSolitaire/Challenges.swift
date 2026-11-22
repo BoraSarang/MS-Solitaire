@@ -405,17 +405,31 @@ struct DailyState: Codable, Equatable, Sendable {
     var daily: [String: DailyResult] = [:]
     /// 키: `yyyy-MM-dd` (오늘의 이벤트).
     var events: [String: DailyResult] = [:]
+    /// 보물 3/3을 완성한 날짜·게임. 키: `yyyy-MM-dd|kind`.
+    var treasures: [String: Bool] = [:]
+    /// 변형을 달성한 날짜. 키: `yyyy-MM-dd`.
+    var twists: [String: Bool] = [:]
+    /// 날짜별 임무 진행 카운터. 키: `yyyy-MM-dd`.
+    var missions: [String: MissionDay] = [:]
+    /// 임무 3개를 모두 완료해 별을 받은 날짜.
+    var missionRewardDays: Set<String> = []
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case daily, events
+        case daily, events, treasures, twists, missions, missionRewardDays
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         daily = try container.decodeIfPresent([String: DailyResult].self, forKey: .daily) ?? [:]
         events = try container.decodeIfPresent([String: DailyResult].self, forKey: .events) ?? [:]
+        treasures = try container.decodeIfPresent([String: Bool].self, forKey: .treasures) ?? [:]
+        twists = try container.decodeIfPresent([String: Bool].self, forKey: .twists) ?? [:]
+        missions = try container.decodeIfPresent([String: MissionDay].self,
+                                                 forKey: .missions) ?? [:]
+        missionRewardDays = try container.decodeIfPresent(Set<String>.self,
+                                                          forKey: .missionRewardDays) ?? []
     }
 
     static func key(day: String, kind: GameKind) -> String {
@@ -438,10 +452,40 @@ struct DailyState: Codable, Equatable, Sendable {
         events[day] = result
     }
 
+    // MARK: 보물·변형·임무
+
+    static func treasureKey(day: String, kind: GameKind) -> String {
+        "\(day)|\(kind.rawValue)"
+    }
+
+    func treasureCount(on day: String) -> Int {
+        treasures.keys.filter { $0.hasPrefix("\(day)|") }.count
+    }
+
+    mutating func recordTreasure(day: String, kind: GameKind) {
+        treasures[Self.treasureKey(day: day, kind: kind)] = true
+    }
+
+    mutating func recordTwist(day: String) {
+        twists[day] = true
+    }
+
+    func missionDay(_ day: String) -> MissionDay {
+        missions[day] ?? MissionDay()
+    }
+
+    mutating func setMissionDay(_ value: MissionDay, for day: String) {
+        missions[day] = value
+    }
+
     func dailyStars(on day: String) -> Int {
-        GameKind.allCases.reduce(0) { total, kind in
+        let base = GameKind.allCases.reduce(0) { total, kind in
             total + (dailyResult(day: day, kind: kind)?.stars ?? 0)
-        }
+        } + (eventResult(day: day)?.stars ?? 0)
+        let treasure = treasureCount(on: day)
+        let twist = twists[day] == true ? 1 : 0
+        let mission = missionRewardDays.contains(day) ? 1 : 0
+        return base + treasure + twist + mission
     }
 
     func summary(on day: String) -> DailyDaySummary {
@@ -451,7 +495,7 @@ struct DailyState: Codable, Equatable, Sendable {
             day: day,
             played: results.count,
             wins: results.filter { $0.outcome == .won }.count,
-            stars: results.reduce(0) { $0 + $1.stars } + (event?.stars ?? 0),
+            stars: dailyStars(on: day),
             eventPlayed: event != nil,
             eventWon: event?.outcome == .won)
     }
@@ -459,6 +503,9 @@ struct DailyState: Codable, Equatable, Sendable {
     var totalStars: Int {
         daily.values.reduce(0) { $0 + $1.stars }
             + events.values.reduce(0) { $0 + $1.stars }
+            + treasures.count
+            + twists.count
+            + missionRewardDays.count
     }
 
     var dailyResultsCount: Int { daily.count }
@@ -547,6 +594,11 @@ struct ChallengeSummary: Equatable, Sendable {
     let goals: [DailyGoal]
     let result: DailyResult
     let ranked: Bool
+    /// 결과 패널 보너스 표시용. 기본값은 표시하지 않음.
+    var treasureCount: Int = 0
+    var treasureClaimed: Bool = false
+    var twist: DailyTwist? = nil
+    var twistMet: Bool = false
 }
 
 struct ActiveChallengeInfo: Equatable, Sendable {
@@ -556,4 +608,6 @@ struct ActiveChallengeInfo: Equatable, Sendable {
     let goals: [DailyGoal]
     let ranked: Bool
     let difficultyTier: Int
+    /// 일일 도전에만 붙는 오늘의 변형.
+    var twist: DailyTwist? = nil
 }

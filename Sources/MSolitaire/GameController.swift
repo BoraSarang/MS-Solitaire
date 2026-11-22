@@ -156,6 +156,8 @@ final class GameController: ObservableObject {
     private var outcomeRecorded = false
     private var usedUndoThisGame = false
     private var usedHintThisGame = false
+    private var treasureCacheKey: String?
+    private var treasureCache: TreasureHunt?
     private var messageToken = UUID()
     private var hintToken = UUID()
     private var achievementToastToken = UUID()
@@ -348,6 +350,7 @@ final class GameController: ObservableObject {
         let options = GameOptions(klondikeDraw: settings.klondikeDraw,
                                   spiderSuits: settings.spiderSuits)
         game = GameFactory.make(kind: target, seed: GameFactory.randomSeed(), options: options)
+        gameDay = today
         clearActionState()
         elapsed = 0
         startTimer()
@@ -404,6 +407,7 @@ final class GameController: ObservableObject {
         achievementState = AchievementState()
         activeChallenge = nil
         lastChallengeSummary = nil
+        gameDay = today
         usedUndoThisGame = false
         usedHintThisGame = false
         Self.write(stats, to: Self.statsURL)
@@ -497,6 +501,10 @@ final class GameController: ObservableObject {
 
     var today: String { DailyClock.todayKey() }
 
+    /// 지금 판의 날짜. 자유 플레이는 오늘, 일일 도전은 그 도전의 날짜.
+    /// 도전이 끝나 결과 패널이 떠 있는 동안에도 그 판의 보물을 그대로 보여 준다.
+    private(set) var gameDay: String = DailyClock.todayKey()
+
     /// 결과 패널에서 오늘의 도전으로 돌아올 때 다시 열 날짜(일일·이벤트).
     var dailyReturnDay: String?
 
@@ -525,7 +533,6 @@ final class GameController: ObservableObject {
 
     func dailyStars(on day: String) -> Int {
         dailyState.dailyStars(on: day)
-            + (dailyState.eventResult(day: day)?.stars ?? 0)
     }
 
     func dailySummary(on day: String) -> DailyDaySummary {
@@ -676,6 +683,7 @@ final class GameController: ObservableObject {
                                 seed: UInt64, options: GameOptions, ranked: Bool) {
         kind = newKind
         game = GameFactory.make(kind: newKind, seed: seed, options: options)
+        gameDay = mode == .daily ? id : today
         clearActionState()
         activeChallenge = ActiveChallenge(mode: mode, id: id,
                                           gameKind: newKind, ranked: ranked)
@@ -719,7 +727,8 @@ final class GameController: ObservableObject {
             return ActiveChallengeInfo(mode: .daily, title: L("daily.title"),
                                        labelKey: active.ranked ? "daily.ranked" : "daily.practice",
                                        goals: challenge.goals, ranked: active.ranked,
-                                       difficultyTier: challenge.difficultyTier)
+                                       difficultyTier: challenge.difficultyTier,
+                                       twist: DailyTwist.make(day: active.id))
         case .event:
             let event = DailyEvent.make(day: active.id)
             return ActiveChallengeInfo(mode: .event, title: L(event.titleKey),
@@ -746,7 +755,7 @@ final class GameController: ObservableObject {
         dailyStars(on: today)
     }
 
-    var dailyStarsPossible: Int { 18 }
+    var dailyStarsPossible: Int { 25 }
 
     var dailyStreak: Int {
         GameKind.allCases.map {
@@ -756,6 +765,64 @@ final class GameController: ObservableObject {
 
     var dailyChipText: String {
         dailyStreak > 0 ? LF("daily.chip.streak", dailyStreak) : L("action.daily")
+    }
+
+    // MARK: 오늘의 보물·임무·변형
+
+    /// 진행 중인 일일 도전에만 붙는 변형. 이벤트·컬렉션·자유 플레이는 nil.
+    var activeDailyTwist: DailyTwist? {
+        guard let active = activeChallenge, active.mode == .daily else { return nil }
+        return DailyTwist.make(day: active.id)
+    }
+
+    /// 현재 판의 보물 3장. 자유 플레이와 일일 도전에서만 표시한다.
+    ///
+    /// 카드 한 장마다 `isTreasure`가 불리므로 매번 시드를 섞지 않도록
+    /// (날짜·게임·옵션) 키로 한 번만 만든 결과를 재사용한다.
+    var currentTreasureHunt: TreasureHunt? {
+        if let active = activeChallenge, active.mode != .daily { return nil }
+        let huntDay = activeDailyDay ?? gameDay
+        let huntKind = activeChallenge?.gameKind ?? kind
+        let key = "\(huntDay)|\(huntKind.rawValue)|\(game.options.spiderSuits)"
+            + "|\(game.options.klondikeDraw)"
+        if treasureCacheKey == key { return treasureCache }
+        let hunt = TreasureHunt.make(day: huntDay, kind: huntKind, options: game.options)
+        treasureCacheKey = key
+        treasureCache = hunt
+        return hunt
+    }
+
+    var treasureCollectedCount: Int {
+        currentTreasureHunt?.collectedCount(in: game) ?? 0
+    }
+
+    var treasureClaimed: Bool {
+        guard let hunt = currentTreasureHunt else { return false }
+        return dailyState.treasures[
+            DailyState.treasureKey(day: hunt.day, kind: hunt.kind)] == true
+    }
+
+    func isTreasure(_ card: Card) -> Bool {
+        guard !treasureClaimed, let hunt = currentTreasureHunt else { return false }
+        return hunt.isTreasure(card)
+    }
+
+    var todayMissionPlan: MissionPlan { MissionPlan.make(day: today) }
+    var todayMissionDay: MissionDay { dailyState.missionDay(today) }
+    var missionRewardClaimed: Bool { dailyState.missionRewardDays.contains(today) }
+
+    func missionProgress(_ kind: MissionKind) -> Int {
+        todayMissionPlan.progress(kind, missions: todayMissionDay,
+                                  daily: dailyState, today: today)
+    }
+
+    var missionsComplete: Bool {
+        let plan = todayMissionPlan
+        return plan.missions.allSatisfy { missionProgress($0.kind) >= $0.target }
+    }
+
+    var canHint: Bool {
+        game.status == .playing && !(activeDailyTwist?.blocksHint ?? false)
     }
 
     // MARK: 별 클럽
@@ -803,6 +870,13 @@ final class GameController: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.elapsed += 1
+                if let limit = self.activeDailyTwist?.timeLimit,
+                   self.elapsed > limit,
+                   self.game.status == .playing {
+                    self.game.status = .lost
+                    self.showMessage(L("msg.twist.timeout"))
+                    self.checkOutcome()
+                }
             }
         }
         RunLoop.main.add(clock, forMode: .common)
@@ -1008,6 +1082,11 @@ final class GameController: ObservableObject {
 
     func showHint() {
         guard game.status == .playing else { return }
+        if activeDailyTwist?.blocksHint == true {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.twist.noHint"))
+            return
+        }
         guard let found = game.hint() else {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.hint.none"))
@@ -1046,6 +1125,11 @@ final class GameController: ObservableObject {
 
     func undo() {
         guard game.status == .playing else { return }
+        if activeDailyTwist?.blocksUndo == true {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.twist.noUndo"))
+            return
+        }
         guard let snapshot = undoStack.popLast() else {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.undo.empty"))
@@ -1061,7 +1145,10 @@ final class GameController: ObservableObject {
         bump()
     }
 
-    var canUndo: Bool { !undoStack.isEmpty && game.status == .playing }
+    var canUndo: Bool {
+        !undoStack.isEmpty && game.status == .playing
+            && !(activeDailyTwist?.blocksUndo ?? false)
+    }
 
     // MARK: 마무리 판정
 
@@ -1076,6 +1163,7 @@ final class GameController: ObservableObject {
         hint = nil
         if settings.autoMoveEnabled { autoMoveSafeCards() }
         if settings.autoFinishEnabled { autoFinishIfPossible() }
+        recordTreasure(active: activeChallenge)
         checkOutcome()
         save()
         bump()
@@ -1196,13 +1284,17 @@ final class GameController: ObservableObject {
             stopTimer()
             if !outcomeRecorded {
                 outcomeRecorded = true
+                let active = activeChallenge
                 let before = unlockedIDs()
                 stats.recordWin(kind, score: game.score, time: elapsed)
 
                 let clean = !usedUndoThisGame
                 if clean { achievementState.cleanWins += 1 }
 
+                recordTwist(active: active)
                 finishChallenge()
+                updateMissions(active: active, won: true,
+                               clean: clean, noHint: !usedHintThisGame)
                 showWin = true
                 SoundPlayer.shared.play(.win)
                 Self.write(stats, to: Self.statsURL)
@@ -1214,9 +1306,12 @@ final class GameController: ObservableObject {
             stopTimer()
             if !outcomeRecorded {
                 outcomeRecorded = true
+                let active = activeChallenge
                 let before = unlockedIDs()
                 stats.recordLoss(kind)
                 finishChallenge()
+                updateMissions(active: active, won: false,
+                               clean: false, noHint: !usedHintThisGame)
                 showLost = true
                 SoundPlayer.shared.play(.lose)
                 Self.write(stats, to: Self.statsURL)
@@ -1226,6 +1321,69 @@ final class GameController: ObservableObject {
         case .playing:
             break
         }
+    }
+
+    // MARK: 보물·변형·임무 기록
+
+    private func treasureHunt(for active: ActiveChallenge?) -> TreasureHunt? {
+        if let active, active.mode != .daily { return nil }
+        let day = active?.id ?? gameDay
+        let gameKind = active?.gameKind ?? kind
+        return TreasureHunt.make(day: day, kind: gameKind, options: game.options)
+    }
+
+    private func recordTreasure(active: ActiveChallenge?) {
+        guard let hunt = treasureHunt(for: active),
+              hunt.collectedCount(in: game) >= TreasureHunt.count else { return }
+        let key = DailyState.treasureKey(day: hunt.day, kind: hunt.kind)
+        guard dailyState.treasures[key] != true else { return }
+        dailyState.recordTreasure(day: hunt.day, kind: hunt.kind)
+        showMessage(L("msg.treasure.done"))
+        saveChallenges()
+    }
+
+    private func recordTwist(active: ActiveChallenge?) {
+        guard let active, active.mode == .daily, active.ranked,
+              game.status == .won else { return }
+        let twist = DailyTwist.make(day: active.id)
+        guard twist.isMet(won: true, elapsed: elapsed,
+                          usedUndo: usedUndoThisGame,
+                          usedHint: usedHintThisGame) else { return }
+        guard dailyState.twists[active.id] != true else { return }
+        dailyState.recordTwist(day: active.id)
+        showMessage(L("msg.twist.done"))
+        saveChallenges()
+    }
+
+    private func updateMissions(active: ActiveChallenge?, won: Bool,
+                                clean: Bool, noHint: Bool) {
+        let day = today
+        var entry = dailyState.missionDay(day)
+        entry.finished += 1
+        if won {
+            entry.wins += 1
+            if clean { entry.cleanWins += 1 }
+            if noHint { entry.noHintWins += 1 }
+            if let active {
+                if active.mode == .daily, active.id == day { entry.dailyWins += 1 }
+                if active.mode == .event, active.id == day { entry.eventWins += 1 }
+            }
+        }
+        entry.score += game.score
+        dailyState.setMissionDay(entry, for: day)
+
+        let plan = MissionPlan.make(day: day)
+        if !dailyState.missionRewardDays.contains(day) {
+            let done = plan.missions.allSatisfy {
+                plan.progress($0.kind, missions: entry,
+                              daily: dailyState, today: day) >= $0.target
+            }
+            if done {
+                dailyState.missionRewardDays.insert(day)
+                showMessage(L("msg.mission.done"))
+            }
+        }
+        saveChallenges()
     }
 
     /// 진행 중인 도전 결과를 남기고 요약을 만든다(일일·이벤트·컬렉션).
@@ -1269,14 +1427,24 @@ final class GameController: ObservableObject {
         if active.ranked || active.mode == .collection {
             storeChallengeResult(active: active, result: result)
         }
-        lastChallengeSummary = ChallengeSummary(mode: active.mode,
-                                                id: active.id,
-                                                kind: active.gameKind,
-                                                title: title,
-                                                labelKey: labelKey,
-                                                goals: goals,
-                                                result: result,
-                                                ranked: active.ranked)
+        var summary = ChallengeSummary(mode: active.mode,
+                                       id: active.id,
+                                       kind: active.gameKind,
+                                       title: title,
+                                       labelKey: labelKey,
+                                       goals: goals,
+                                       result: result,
+                                       ranked: active.ranked)
+        if let hunt = treasureHunt(for: active) {
+            summary.treasureCount = hunt.collectedCount(in: game)
+            summary.treasureClaimed = dailyState.treasures[
+                DailyState.treasureKey(day: hunt.day, kind: hunt.kind)] == true
+        }
+        if active.mode == .daily {
+            summary.twist = DailyTwist.make(day: active.id)
+            summary.twistMet = dailyState.twists[active.id] == true
+        }
+        lastChallengeSummary = summary
         activeChallenge = nil
     }
 
