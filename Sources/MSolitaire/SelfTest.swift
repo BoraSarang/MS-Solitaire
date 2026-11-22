@@ -94,7 +94,6 @@ enum SelfTest {
         controller.settings.table = "green"
         controller.settings.back = "lattice"
         emit("settings-ko", SettingsView(controller: controller).frame(width: 540, height: 640))
-        emit("stats-ko", StatsView(controller: controller))
         emit("help-ko", HelpView(controller: controller))
 
         // 별 클럽·도전 화면용 진행 데이터.
@@ -139,6 +138,7 @@ enum SelfTest {
         achievements.cleanWins = 8
         controller.restoreProgress(stats: stats, daily: daily, achievements: achievements)
 
+        emit("stats-ko", StatsView(controller: controller))
         emit("daily-ko", DailyView(controller: controller))
         emit("daily-past-ko",
              DailyView(controller: controller,
@@ -212,6 +212,40 @@ enum SelfTest {
                 .frame(width: 340))
         emit("starclub-en", StarClubView(controller: controller))
         emit("collections-en", CollectionsView(controller: controller))
+
+        // v0.6·v0.7 여정 화면 표본.
+        controller.settings.language = .ko
+        var weekly = WeeklyState()
+        let weekStart = WeekClock.start(day: today)
+        for index in 0..<2 {
+            _ = weekly.record(weekStart: weekStart, stage: index,
+                              result: DailyResult(outcome: .won, score: 900,
+                                                  time: 240, moves: 60,
+                                                  met: [true, true, index == 0]))
+        }
+        var season = SeasonState()
+        _ = season.claim(month: DailyClock.startOfMonth(today), tier: 0)
+        var album = AlbumState()
+        for _ in 0..<31 { _ = album.unlockNext() }
+        var puzzles = PuzzleState()
+        puzzles.record(puzzleID: "puzzle.klondike#0",
+                       result: DailyResult(outcome: .won, score: 520, time: 210,
+                                           moves: 92, met: [true, true, true]))
+        puzzles.record(puzzleID: "puzzle.freeCell#0",
+                       result: DailyResult(outcome: .won, score: 500, time: 240,
+                                           moves: 96, met: [true, false, true]))
+        controller.restoreProgress(stats: stats, daily: daily,
+                                   collections: collections, achievements: achievements,
+                                   weekly: weekly, season: season,
+                                   album: album, puzzles: puzzles)
+        for tab in JourneyTab.allCases {
+            emit("journey-\(tab.rawValue)-ko",
+                 JourneyView(controller: controller, tab: .constant(tab)))
+        }
+        controller.settings.language = .en
+        emit("journey-weekly-en",
+             JourneyView(controller: controller, tab: .constant(.weekly)))
+        controller.settings.language = .ko
 
         // 진행 중 도전 배너.
         controller.settings.language = .ko
@@ -361,6 +395,12 @@ enum SelfTest {
         checkCollections()
         checkCollectionFlow()
         checkCollectionPersistence()
+        checkWeekly()
+        checkSeason()
+        checkAlbum()
+        checkPuzzles()
+        checkRanks()
+        checkJourneyFlow()
         checkChallengePersistence()
         checkAutoPlay()
         checkRestart()
@@ -647,6 +687,10 @@ enum SelfTest {
 
     private static func checkKlondike() {
         let controller = GameController()
+        // 자동 올리기가 켜져 있으면 뽑은 A·2가 곧바로 파운데이션으로 가
+        // 웨이스트 장수가 시드에 따라 달라진다. 이 검사는 손패 이동만 본다.
+        controller.settings.autoMoveEnabled = false
+        controller.settings.autoFinishEnabled = false
         controller.newGame(kind: .klondike)
         let stock = PileID(.stock, 0)
         let waste = PileID(.waste, 0)
@@ -1701,7 +1745,9 @@ enum SelfTest {
                "결과 요약 라벨")
         expect(controller.activeChallenge == nil, "승리 후 도전 종료")
         expect(controller.totalStars
-               == controller.dailyState.totalStars + controller.collectionState.totalStars,
+               == controller.dailyState.totalStars + controller.collectionState.totalStars
+               + controller.weeklyState.totalStars + controller.seasonState.totalStars
+               + controller.albumState.stars + controller.puzzleState.totalStars,
                "별 클럽 총합에 컬렉션 포함")
 
         expect(controller.showWin, "컬렉션 결과 패널 표시")
@@ -1764,6 +1810,255 @@ enum SelfTest {
         expect(controller.collectionState.totalStars == 3, "컬렉션 저장 반영")
         controller.resetProgress()
         expect(controller.collectionState.totalStars == 0, "진행 초기화가 컬렉션도 지움")
+    }
+
+    // MARK: v0.6·v0.7 주간·시즌·앨범·퍼즐·랭크
+
+    private static func checkWeekly() {
+        let week = "2026-03-16" // 월요일
+        expect(WeekClock.start(day: week) == week, "주 시작일 월요일",
+               WeekClock.start(day: week))
+        expect(WeekClock.start(day: "2026-03-22") == week, "일요일도 같은 주")
+        expect(WeekClock.end(start: week) == "2026-03-22", "주 종료일 일요일",
+               WeekClock.end(start: week))
+        expect(WeekClock.days(start: week).count == 7, "한 주 7일")
+        expect(!WeekClock.rangeDisplay(start: week).isEmpty, "주 범위 표시")
+
+        let plan = WeeklyPlan.make(weekStart: week)
+        expect(plan == WeeklyPlan.make(weekStart: week), "주간 계획 고정")
+        expect(plan.stages.count == 5, "주간 5단계")
+        expect(Set(plan.stages.map(\.kind)).count == 5, "주간 단계마다 다른 게임")
+        expect(plan.stages.last?.isBoss == true, "마지막 단계가 보스")
+        expect(plan.stages.allSatisfy { (0...3).contains($0.tier) }, "주간 난이도 0~3")
+        expect(plan.stages.allSatisfy { $0.goals.count == 3 && $0.goals.first == .win },
+               "주간 목표 3개")
+        expect(plan != WeeklyPlan.make(weekStart: "2026-03-23"), "주마다 다른 계획")
+
+        let seedsByKind = Dictionary(uniqueKeysWithValues: GameKind.allCases.map { kind in
+            (kind, Set(CollectionCatalog.all.flatMap(\.challenges)
+                .filter { $0.kind == kind }.map(\.seed)))
+        })
+        expect(plan.stages.allSatisfy { seedsByKind[$0.kind]?.contains($0.seed) == true },
+               "주간은 검증된 컬렉션 시드 사용")
+
+        let stageID = WeeklyPlan.stageID(weekStart: week, stage: 2)
+        expect(WeeklyPlan.parseStageID(stageID)?.weekStart == week
+               && WeeklyPlan.parseStageID(stageID)?.stage == 2, "주간 단계 id 왕복")
+        expect(WeeklyPlan.parseStageID("bad") == nil, "잘못된 주간 id")
+
+        var state = WeeklyState()
+        var run = state.ensureRun(weekStart: week)
+        expect(run.lives == 2 && run.stage == 0, "원정대 초기 목숨·단계")
+        run = state.record(weekStart: week, stage: 0, result: result(stars: 3))
+        expect(run.stage == 1 && run.stageStars == 1, "1단계 승리 → 다음 단계")
+        run = state.record(weekStart: week, stage: 1, result: result(stars: 0, outcome: .lost))
+        expect(run.lives == 1 && run.stage == 1, "패배 시 목숨 감소·단계 유지")
+        run = state.record(weekStart: week, stage: 1, result: result(stars: 0, outcome: .lost))
+        expect(run.failed && run.lives == 0, "목숨 0이면 실패")
+        run = state.restart(weekStart: week)
+        expect(run.stage == 0 && run.lives == 2 && !run.failed && run.results.isEmpty,
+               "실패한 주 재시작")
+        for stage in 0..<5 {
+            run = state.record(weekStart: week, stage: stage, result: result(stars: 3))
+        }
+        expect(run.completed && run.chestStars == 3, "완주 시 상자 별 3",
+               "\(run.chestStars)")
+        expect(run.stars == 5 + 3, "원정대 별 합계", "\(run.stars)")
+        expect(state.restart(weekStart: week).completed, "완주한 주는 재시작 불가")
+        expect(state.stars(inMonthOf: week) == 8, "이번 달 주간 별",
+               "\(state.stars(inMonthOf: week))")
+        expect(state.stars(inMonthOf: "2026-04-01") == 0, "다른 달 주간 별 0")
+        expect(state.record(weekStart: "2026-03-23", stage: 0,
+                            result: result(stars: 3)).stage == 1, "다른 주는 독립")
+    }
+
+    private static func checkSeason() {
+        expect(SeasonPlan.tiers.count == 6, "시즌 6단계")
+        expect(SeasonPlan.tiers.map(\.xp) == SeasonPlan.tiers.map(\.xp).sorted(),
+               "시즌 XP 오름차순")
+        expect(SeasonPlan.reached(0) == 0, "시즌 XP 0")
+        expect(SeasonPlan.reached(40) == 1, "시즌 XP 40")
+        expect(SeasonPlan.reached(550) == 6, "시즌 XP 최고")
+        expect(SeasonPlan.next(after: 0)?.index == 0, "다음 시즌 단계")
+        expect(SeasonPlan.next(after: 550) == nil, "시즌 마지막")
+
+        var season = SeasonState()
+        let month = "2026-03-01"
+        expect(season.bonusStars(month: month) == 0, "시즌 초기 보너스 0")
+        expect(season.claim(month: month, tier: 0), "시즌 1단계 수령")
+        expect(!season.claim(month: month, tier: 0), "같은 단계 중복 수령 불가")
+        expect(season.bonusStars(month: month) == SeasonPlan.tiers[0].stars,
+               "시즌 보너스 별")
+        expect(season.bonusStars(month: "2026-04-01") == 0, "다른 달 시즌 독립")
+        expect(!season.claim(month: month, tier: 99), "없는 단계 수령 불가")
+        expect(season.totalStars == SeasonPlan.tiers[0].stars, "시즌 총 별")
+        expect(season.claimedCount(month: month) == 1, "시즌 수령 수")
+    }
+
+    private static func checkAlbum() {
+        expect(AlbumCatalog.order.count == 52, "앨범 52장")
+        expect(Set(AlbumCatalog.order.map(\.id)).count == 52, "앨범 카드 중복 없음")
+        for suit in Suit.allCases {
+            expect(AlbumCatalog.order.filter { $0.suit == suit }.count == 13,
+                   "\(suit.rawValue) 무늬 13장")
+            expect(AlbumCatalog.cards(for: suit).map(\.rank) == Rank.allCases,
+                   "\(suit.rawValue) 무늬 카드 정렬")
+        }
+        expect(AlbumCard(id: "3|1")?.suit == .spades, "앨범 카드 id 해석")
+
+        var album = AlbumState()
+        expect(album.collected == 0 && !album.complete, "앨범 초기")
+        let first = album.unlockNext()
+        expect(first == AlbumCatalog.order.first, "앨범 첫 카드 순서")
+        expect(album.collected == 1 && album.isCollected(AlbumCatalog.order[0]),
+               "앨범 카드 수집 기록")
+        expect(!album.isCollected(AlbumCatalog.order[1]), "다음 카드는 미수집")
+        expect(album.stars == 0, "무늬 미완성 별 0")
+        while album.unlockNext() != nil {}
+        expect(album.complete && album.collected == 52, "앨범 52장 완성")
+        expect(album.stars == 4 + 3, "앨범 별 4+3", "\(album.stars)")
+        expect(album.unlockNext() == nil, "완성 후 더 열지 않음")
+        expect(Suit.allCases.allSatisfy { album.count(for: $0) == 13 }, "무늬별 13장 수집")
+    }
+
+    private static func checkPuzzles() {
+        expect(PuzzleCatalog.all.count == 15, "퍼즐 15개")
+        expect(Set(PuzzleCatalog.all.map(\.id)).count == 15, "퍼즐 id 중복 없음")
+        expect(GameKind.allCases.allSatisfy { PuzzleCatalog.puzzles(for: $0).count == 3 },
+               "게임당 퍼즐 3개")
+        expect(PuzzleCatalog.all.allSatisfy {
+            $0.goals.count == 3 && $0.goals[0] == .win && $0.goals[2] == .noHint
+        }, "퍼즐 목표 승리+기준+힌트 없이")
+        expect(PuzzleCatalog.all.allSatisfy { $0.parMoves > 0 }, "퍼즐 기준 이동 수")
+        expect(PuzzleCatalog.puzzle(id: "puzzle.klondike#0")?.kind == .klondike, "퍼즐 조회")
+        expect(!PuzzleCatalog.all[0].name.isEmpty, "퍼즐 이름")
+        for puzzle in PuzzleCatalog.all {
+            let verified = CollectionCatalog.challenge(
+                id: "game.\(puzzle.kind.rawValue)#\(puzzle.number - 1)")
+            expect(verified?.challenge.seed == puzzle.seed,
+                   "퍼즐은 검증된 시드 사용", puzzle.id)
+        }
+
+        var state = PuzzleState()
+        let id = "puzzle.klondike#0"
+        state.record(puzzleID: id, result: DailyResult(outcome: .won, score: 500,
+                                                       time: 100, moves: 90,
+                                                       met: [true, false, false]))
+        expect(state.solvedCount == 1 && state.parCount == 0, "퍼즐 해결 기록")
+        state.record(puzzleID: id, result: DailyResult(outcome: .won, score: 500,
+                                                       time: 100, moves: 80,
+                                                       met: [true, true, false]))
+        expect(state.parCount == 1, "퍼즐 기준 달성 기록")
+        state.record(puzzleID: id, result: DailyResult(outcome: .won, score: 400,
+                                                       time: 100, moves: 95,
+                                                       met: [true, false, false]))
+        expect(state.parCount == 1, "퍼즐 최고 기록 유지")
+        expect(state.totalStars == 2, "퍼즐 별 합계")
+    }
+
+    private static func checkRanks() {
+        expect(GameRank.level(wins: 0) == 0, "랭크 0승")
+        expect(GameRank.level(wins: 3) == 1, "랭크 3승")
+        expect(GameRank.level(wins: 50) == GameRank.maxLevel, "랭크 최고")
+        expect(GameRank.level(wins: 999) == GameRank.maxLevel, "랭크 상한")
+        expect(GameRank.winsToNext(0)?.remaining == 3, "다음 랭크까지 3승")
+        expect(GameRank.winsToNext(50) == nil, "최고 랭크 다음 없음")
+        var titlesOK = true
+        for level in 0...GameRank.maxLevel
+        where L(GameRank.titleKey(level)) == GameRank.titleKey(level) {
+            titlesOK = false
+        }
+        expect(titlesOK, "랭크 이름 번역")
+        expect(Suit.allCases.allSatisfy { L($0.nameKey) != $0.nameKey }, "무늬 이름 번역")
+        expect(JourneyTab.allCases.allSatisfy { L($0.titleKey) != $0.titleKey },
+               "여정 탭 이름 번역")
+    }
+
+    private static func checkJourneyFlow() {
+        let controller = GameController()
+        controller.restoreProgress(stats: Stats(), daily: DailyState(),
+                                   achievements: AchievementState())
+        controller.newGame(kind: .klondike)
+
+        // 주간 단계 시작
+        let week = controller.currentWeekStart
+        let plan = controller.weeklyPlan
+        controller.startWeeklyStage()
+        expect(controller.activeChallenge?.mode == .weekly, "주간 단계 시작")
+        expect(controller.activeChallenge?.id
+               == WeeklyPlan.stageID(weekStart: week, stage: 0), "주간 단계 id")
+        let stage = plan.stages[0]
+        expect(controller.game.seed == stage.seed, "주간 고정 시드")
+        expect(controller.game.options == stage.options, "주간 옵션 적용")
+        expect(controller.activeChallengeInfo?.labelKey == "weekly.attempt",
+               "주간 배너 라벨")
+        expect(controller.activeChallengeInfo?.goals == stage.goals, "주간 배너 목표")
+        expect(!controller.showJourney, "주간 시작 시 시트 닫힘")
+        controller.newGame(kind: .klondike)
+
+        // 퍼즐: 클론다이크 고정 판을 이겨 기록·앨범 카드까지 확인
+        guard let puzzle = PuzzleCatalog.puzzle(id: "puzzle.klondike#0") else {
+            expect(false, "퍼즐 조회")
+            return
+        }
+        controller.startPuzzle(id: puzzle.id)
+        expect(controller.activeChallenge?.mode == .puzzle, "퍼즐 시작")
+        expect(controller.activeChallenge?.id == puzzle.id, "퍼즐 id 유지")
+        expect(controller.game.seed == puzzle.seed, "퍼즐 고정 시드")
+        expect(controller.activeChallengeInfo?.goals == puzzle.goals, "퍼즐 목표")
+        expect(controller.activeChallengeInfo?.labelKey == "puzzle.attempt", "퍼즐 배너 라벨")
+        clear(controller.game)
+        for (index, suit) in [Suit.clubs, .diamonds, .hearts].enumerated() {
+            put(controller.game, .foundation, index, Rank.allCases.map { card($0, suit) })
+        }
+        put(controller.game, .foundation, 3,
+            Rank.allCases.dropLast().map { card($0, .spades) })
+        put(controller.game, .tableau, 0, [card(.king, .spades)])
+        controller.bump()
+        controller.doubleTap(pile: PileID(.tableau, 0), index: 0)
+        expect(controller.game.status == .won, "퍼즐 승리 판정")
+        expect(controller.puzzleState.result(id: puzzle.id)?.outcome == .won,
+               "퍼즐 결과 기록")
+        expect(controller.lastChallengeSummary?.mode == .puzzle, "퍼즐 결과 요약")
+        expect(controller.lastChallengeSummary?.puzzlePar == puzzle.parMoves,
+               "퍼즐 기준 이동 수 요약")
+        expect(controller.lastAlbumCard != nil, "승리 시 앨범 카드 획득")
+        controller.returnToChallengeList()
+        expect(controller.showJourney && controller.journeyTab == .puzzles,
+               "퍼즐 결과에서 퍼즐 랩으로 복귀")
+
+        // 여정 별 합계 반영
+        var weekly = WeeklyState()
+        _ = weekly.record(weekStart: week, stage: 0, result: result(stars: 3))
+        controller.restoreProgress(stats: Stats(), daily: DailyState(),
+                                   achievements: AchievementState(),
+                                   weekly: weekly, album: AlbumState())
+        expect(controller.totalStars == weekly.totalStars + controller.albumState.stars,
+               "여정 별이 총합에 반영", "\(controller.totalStars)")
+        expect(controller.weeklyStars == 1 && controller.albumStars == 0,
+               "주간·앨범 별 계산")
+        expect(!controller.canClaimSeasonTier(SeasonPlan.tiers[0]),
+               "XP 부족 시 시즌 보상 잠김")
+
+        // 이번 달 일일 별로 시즌 XP를 채우고 보상 수령
+        var daily = DailyState()
+        let monthStart = controller.seasonMonthStart
+        for offset in 0..<5 {
+            let day = DailyClock.offset(monthStart, by: offset)
+            for kind in GameKind.allCases {
+                daily.recordDaily(day: day, kind: kind, result: result(stars: 3))
+            }
+        }
+        controller.restoreProgress(stats: Stats(), daily: daily,
+                                   achievements: AchievementState())
+        expect(controller.currentSeasonXP >= SeasonPlan.tiers[0].xp, "시즌 XP 누적",
+               "\(controller.currentSeasonXP)")
+        expect(controller.canClaimSeasonTier(SeasonPlan.tiers[0]), "시즌 1단계 수령 가능")
+        controller.claimSeasonTier(SeasonPlan.tiers[0])
+        expect(controller.isSeasonTierClaimed(SeasonPlan.tiers[0]), "시즌 1단계 수령")
+        expect(!controller.canClaimSeasonTier(SeasonPlan.tiers[0]), "같은 단계 재수령 불가")
+        expect(controller.seasonBonusStars == SeasonPlan.tiers[0].stars,
+               "시즌 보너스 별 반영")
     }
 
     private static func checkChallengePersistence() {

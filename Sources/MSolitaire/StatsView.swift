@@ -17,13 +17,20 @@ struct StatsView: View {
                     dismiss()
                 } label: {
                     Text(L("action.close"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(Capsule().fill(Color.secondary.opacity(0.10)))
                 }
+                .buttonStyle(.plain)
                 .keyboardShortcut(.defaultAction)
             }
 
-            Grid(alignment: .trailing, horizontalSpacing: 22, verticalSpacing: 10) {
+            Grid(alignment: .trailing, horizontalSpacing: 20, verticalSpacing: 10) {
                 GridRow {
                     Text("").gridCellAnchor(.leading)
+                    columnTitle(L("stats.rank"))
                     columnTitle(L("stats.played"))
                     columnTitle(L("stats.won"))
                     columnTitle(L("stats.rate"))
@@ -45,6 +52,7 @@ struct StatsView: View {
                                 .lineLimit(1)
                         }
                         .gridCellAnchor(.leading)
+                        rankCell(wins: stat.won)
                         value("\(stat.played)")
                         value("\(stat.won)")
                         value(percent(stat.winRate))
@@ -64,8 +72,32 @@ struct StatsView: View {
             Spacer(minLength: 0)
         }
         .padding(24)
-        .frame(width: 620, height: 380)
+        .frame(width: 700, height: 400)
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// 게임별 랭크와 다음 랭크까지 남은 승리 수.
+    private func rankCell(wins: Int) -> some View {
+        let level = GameRank.level(wins: wins)
+        return VStack(alignment: .trailing, spacing: 1) {
+            HStack(spacing: 4) {
+                Image(systemName: GameRank.icon(level))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Palette.chromeLine)
+                Text(L(GameRank.titleKey(level)))
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            if let next = GameRank.winsToNext(wins) {
+                Text(LF("rank.next", next.remaining))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(L("rank.max"))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .help(LF("rank.help", L(GameRank.titleKey(level)), wins))
     }
 
     private func columnTitle(_ text: String) -> some View {

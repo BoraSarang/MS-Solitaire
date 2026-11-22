@@ -45,6 +45,23 @@ Every challenge has three goals — beat the deal for its **crown**, and each go
 adds a **star**. Challenges are replayable and keep your best result. Mixed collections
 unlock as your Star Club level rises.
 
+## Adventure: weekly, season, album, puzzles
+
+**Adventure** (⌘J) adds longer-term goals on top of the daily loop:
+
+- **Weekly expedition** — a Monday–Sunday relay across the five games with two lives. Win a stage
+  for a star; clear all five to open a chest worth 1–3 stars. Every stage reuses a verified
+  collection deal, so no week is unwinnable.
+- **Season track** — daily, event, and weekly stars in the month earn XP. Six tiers (40–550 XP)
+  grant 2–6 bonus stars once each, and a new month lets you claim again.
+- **Card album** — every win unlocks one of 52 cards. Complete a suit for a star, and all 52 for
+  three more.
+- **Puzzle lab** — three fixed deals per game with a par move count. Win within par without hints
+  for all three stars; the best result is kept.
+- **Game rank** — 0/3/8/15/30/50 wins for six ranks from Rookie to Legend, shown in Statistics.
+
+Weekly, season, album, and puzzle stars all count toward the Star Club.
+
 ## Quality of Life
 
 Restart the same deal without reshuffling (⌘R), return straight to the collection or daily list you
@@ -66,19 +83,21 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.5.0 — all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
+v0.7.0 — all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
 plus difficulty badges (Easy/Normal/Hard/Expert) across collections, daily challenges, and events,
 daily challenges with a date picker (last month through today) that keeps the date you are playing,
 a rotating daily event,
 **today's treasure** (three gold-framed cards per game, one star per completed set),
 **today's missions** (three action goals, one star for all three),
 **today's twist** (no undo, no hints, a 12-minute limit, or a clean sheet on daily challenges),
+**adventure** (weekly expedition with two lives and a 1–3 star chest, a six-tier monthly season track,
+a 52-card album, a 15-puzzle par lab, and six game ranks),
 the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 434/434, 36 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.5.0, build 12).
+Rules tests 29/29, headless UI/state self-test 555/555, 41 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.0, build 13).
 
 ## Install
 
@@ -89,11 +108,11 @@ open ~/Applications/MS-Solitaire.app
 
 ## Data
 
-- Settings, stats, daily/event results, collection results, badges, and the current game: `~/Library/Application Support/MS-Solitaire/`
+- Settings, stats, daily/event results, collection results, weekly/season/album/puzzle progress, badges, and the current game: `~/Library/Application Support/MS-Solitaire/`
 - Log: `~/Library/Logs/MS-Solitaire.log`
 
 ## Docs
 
 - [Design](docs/DESIGN.md)
-- [Plan](docs/plans/PLAN_v0.4_macos.md)
+- [Plan v0.7](docs/plans/PLAN_v0.7_macos.md) · [v0.6](docs/plans/PLAN_v0.6_macos.md)
 - [TODO](docs/TODO.md)

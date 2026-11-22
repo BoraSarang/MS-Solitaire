@@ -574,11 +574,14 @@ enum ChallengeMode: String, Codable, Sendable {
     case daily
     case event
     case collection
+    case weekly
+    case puzzle
 }
 
 struct ActiveChallenge: Codable, Equatable, Sendable {
     var mode: ChallengeMode
-    /// 일일·이벤트는 `yyyy-MM-dd`, 컬렉션은 도전 id(`game.klondike#3`).
+    /// 일일·이벤트는 `yyyy-MM-dd`, 컬렉션은 도전 id(`game.klondike#3`),
+    /// 주간은 `yyyy-MM-dd#단계`, 퍼즐은 `puzzle.klondike#0`.
     var id: String
     var gameKind: GameKind
     var ranked: Bool
@@ -586,7 +589,7 @@ struct ActiveChallenge: Codable, Equatable, Sendable {
 
 struct ChallengeSummary: Equatable, Sendable {
     let mode: ChallengeMode
-    /// 일일·이벤트는 날짜, 컬렉션은 도전 id.
+    /// 일일·이벤트는 날짜, 컬렉션·퍼즐은 도전 id, 주간은 `주#단계`.
     let id: String
     let kind: GameKind
     let title: String
@@ -599,6 +602,14 @@ struct ChallengeSummary: Equatable, Sendable {
     var treasureClaimed: Bool = false
     var twist: DailyTwist? = nil
     var twistMet: Bool = false
+    /// 주간 원정대 결과 표시용. 0이면 주간 도전이 아니다.
+    var weeklyStage: Int = 0
+    var weeklyTotal: Int = 0
+    var weeklyCompleted: Bool = false
+    var weeklyFailed: Bool = false
+    var weeklyChestStars: Int = 0
+    /// 퍼즐 기준 이동 수. 0이면 퍼즐이 아니다.
+    var puzzlePar: Int = 0
 }
 
 struct ActiveChallengeInfo: Equatable, Sendable {
