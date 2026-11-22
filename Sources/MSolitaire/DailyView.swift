@@ -29,6 +29,7 @@ struct DailyView: View {
             header
             VStack(alignment: .leading, spacing: 14) {
                 eventCard
+                if isToday { missionCard }
                 HStack(alignment: .firstTextBaseline) {
                     Text(L("daily.games").uppercased())
                         .font(.system(size: 10, weight: .semibold))
@@ -47,6 +48,7 @@ struct DailyView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(L("daily.range.note"))
                     Text(L("daily.practice.note"))
+                    Text(L("daily.extras.note"))
                 }
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
@@ -54,7 +56,7 @@ struct DailyView: View {
             .padding(.horizontal, 22)
             .padding(.bottom, 20)
         }
-        .frame(width: 760, height: 660)
+        .frame(width: 760, height: 720)
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             if !controller.canPlayDaily(day: selectedDay) {
@@ -123,6 +125,7 @@ struct DailyView: View {
                     }
 
                     passChip
+                    twistChip
                 }
             }
 
@@ -184,6 +187,22 @@ struct DailyView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+    }
+
+    /// 그날의 일일 도전에 붙는 변형. 과거 날짜에도 그날의 변형이 그대로 보인다.
+    private var twistChip: some View {
+        let twist = DailyTwist.make(day: day)
+        return HStack(spacing: 4) {
+            Image(systemName: twist.icon)
+                .font(.system(size: 9, weight: .bold))
+            Text(LF("daily.twist.chip", L(twist.titleKey)))
+                .font(.system(size: 10, weight: .medium))
+        }
+        .foregroundStyle(gold)
+        .padding(.horizontal, 7)
+        .frame(height: 20)
+        .background(Capsule().fill(gold.opacity(0.12)))
+        .help(L(twist.detailKey))
     }
 
     private var passChip: some View {
@@ -276,6 +295,125 @@ struct DailyView: View {
         )
     }
 
+    // MARK: 오늘의 임무
+
+    /// 오늘만 계산하는 행동 목표 3개. 별 보상은 하루 1개.
+    private var missionCard: some View {
+        let plan = controller.todayMissionPlan
+        let claimed = controller.missionRewardClaimed
+        let doneCount = plan.missions.filter {
+            controller.missionProgress($0.kind) >= $0.target
+        }.count
+
+        return HStack(alignment: .top, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(LinearGradient(colors: [Color(hex: "#4E7A5A"), Color(hex: "#24402C")],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "checklist")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.92))
+            }
+            .frame(width: 46, height: 46)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(L("mission.title"))
+                        .font(.system(size: 15, weight: .bold))
+                    Text(L("mission.note"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 6)
+                    if claimed {
+                        HStack(spacing: 3) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 8))
+                            Text(L("mission.claimed"))
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                        .foregroundStyle(gold)
+                    } else {
+                        Text("\(doneCount)/\(plan.missions.count)")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    ForEach(plan.missions) { mission in
+                        missionTile(mission)
+                    }
+                }
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(LinearGradient(colors: [Color(hex: "#2E7D4F").opacity(0.13),
+                                              Color(hex: "#2E7D4F").opacity(0.04)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color(hex: "#2E7D4F").opacity(0.32), lineWidth: 1)
+                )
+        )
+    }
+
+    private func missionTile(_ mission: Mission) -> some View {
+        let progress = min(controller.missionProgress(mission.kind), mission.target)
+        let done = progress >= mission.target
+        let ratio = mission.target > 0
+            ? min(1, Double(progress) / Double(mission.target)) : 1
+        let barWidth: CGFloat = 64
+
+        return HStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .fill((done ? gold : Color.secondary).opacity(0.13))
+                Image(systemName: done ? "checkmark" : mission.kind.icon)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(done ? gold : Color.secondary)
+            }
+            .frame(width: 24, height: 24)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L(mission.kind.titleKey))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(done ? gold : Color.primary)
+                    .lineLimit(1)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.15))
+                        .frame(width: barWidth, height: 3)
+                    Capsule()
+                        .fill(done ? gold : Palette.chromeLine)
+                        .frame(width: barWidth * ratio, height: 3)
+                }
+            }
+
+            Spacer(minLength: 2)
+
+            Text("\(progress)/\(mission.target)")
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(done ? gold : Color.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color(nsColor: .controlBackgroundColor))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(done ? gold.opacity(0.55) : Color.secondary.opacity(0.16),
+                                lineWidth: 1)
+                )
+        )
+        .help(L(mission.kind.detailKey))
+    }
+
     // MARK: 게임별 도전
 
     private func gameRow(_ kind: GameKind) -> some View {
@@ -313,6 +451,7 @@ struct DailyView: View {
                     ForEach(Array(challenge.goals.enumerated()), id: \.offset) { index, goal in
                         goalChip(goal, met: index < met.count && met[index])
                     }
+                    treasureRowChip(kind)
                 }
             }
 
@@ -353,6 +492,30 @@ struct DailyView: View {
     }
 
     // MARK: 조각
+
+    /// 그날·그 게임의 보물 3장. 획득 전에는 카드 이름, 획득 뒤에는 체크로 바뀐다.
+    private func treasureRowChip(_ kind: GameKind) -> some View {
+        let hunt = TreasureHunt.make(day: day, kind: kind,
+                                     options: controller.dailyChallenge(kind: kind,
+                                                                        day: day).options)
+        let claimed = controller.dailyState.treasures[
+            DailyState.treasureKey(day: day, kind: kind)] == true
+        let text = claimed
+            ? LF("treasure.claimed", TreasureHunt.count)
+            : hunt.keys.map(\.description).joined(separator: " ")
+        return HStack(spacing: 4) {
+            Image(systemName: claimed ? "checkmark.seal.fill" : "diamond")
+                .font(.system(size: 8, weight: .semibold))
+            Text(text)
+                .font(.system(size: 9, weight: .medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(claimed ? gold : Color.secondary)
+        .padding(.horizontal, 7)
+        .frame(height: 19)
+        .background(Capsule().fill((claimed ? gold : Color.secondary).opacity(0.10)))
+        .help(L("treasure.help"))
+    }
 
     private func goalChip(_ goal: DailyGoal, met: Bool) -> some View {
         HStack(spacing: 4) {

@@ -114,7 +114,21 @@ enum SelfTest {
                               result: DailyResult(outcome: .won, score: 1_200,
                                                   time: 180, moves: 35,
                                                   met: (0..<3).map { $0 < eventStars }))
+            // v0.5 보물·변형 표본: 오늘은 클론다이크 보물 완성, 어제는 스파이더.
+            if offset < 3 {
+                let treasureKind = offset == 0 ? GameKind.spider : GameKind.freeCell
+                daily.recordTreasure(day: day, kind: treasureKind)
+                daily.recordTwist(day: day)
+            }
         }
+        var missionDay = MissionDay()
+        missionDay.finished = 2
+        missionDay.wins = 1
+        missionDay.cleanWins = 1
+        missionDay.noHintWins = 1
+        missionDay.score = 1_400
+        missionDay.dailyWins = 1
+        daily.setMissionDay(missionDay, for: today)
         var stats = Stats()
         for (position, kind) in GameKind.allCases.enumerated() {
             for win in 0..<(12 + position * 7) {
@@ -129,6 +143,22 @@ enum SelfTest {
         emit("daily-past-ko",
              DailyView(controller: controller,
                        initialDay: controller.dailyWindowStart))
+
+        // 보물 금테 표본: 오늘의 보물 3장을 앞면으로 펼치고 일반 카드와 나란히 둔다.
+        controller.newGame(kind: .klondike)
+        let treasureHunt = TreasureHunt.make(day: today, kind: .klondike,
+                                             options: controller.game.options)
+        clear(controller.game)
+        put(controller.game, .tableau, 0,
+            treasureHunt.keys.map { card($0.rank, $0.suit) })
+        put(controller.game, .tableau, 1,
+            [card(.ace, .hearts), card(.king, .clubs), card(.seven, .diamonds)])
+        put(controller.game, .foundation, 0, [card(.ace, .spades)])
+        controller.bump()
+        emit("daily-treasure-ko",
+             RootView(controller: controller)
+                .frame(width: Metrics.windowW, height: Metrics.windowH))
+
         emit("daily-calendar-ko",
              DailyCalendarView(controller: controller,
                                selectedDay: .constant(today),
@@ -327,6 +357,7 @@ enum SelfTest {
         checkDailyFlow()
         checkDailyWin()
         checkDailyCalendar()
+        checkDailyExtras()
         checkCollections()
         checkCollectionFlow()
         checkCollectionPersistence()
@@ -997,6 +1028,8 @@ enum SelfTest {
 
     private static func checkDailyFlow() {
         let controller = GameController()
+        // 앞선 검사가 남긴 자유 플레이 보물 별을 지우고 별 0에서 시작한다.
+        controller.resetProgress()
         let today = DailyClock.todayKey()
         let day = DailyClock.offset(today, by: -1)
         let eventDay = DailyClock.offset(today, by: -2)
@@ -1055,7 +1088,7 @@ enum SelfTest {
                "레벨 1 탁자 3종", "\(controller.availableTableKeys)")
         expect(controller.availableBackKeys == ["lattice", "rays", "dots"],
                "레벨 1 뒷면 3종", "\(controller.availableBackKeys)")
-        expect(controller.dailyStarsPossible == 18, "하루 최대 별 18")
+        expect(controller.dailyStarsPossible == 25, "하루 최대 별 25")
     }
 
     private static func checkDailyWin() {
@@ -1083,7 +1116,17 @@ enum SelfTest {
         expect(result?.stars == (result?.met.filter { $0 }.count ?? -1), "도전 별 계산")
         expect(controller.lastChallengeSummary != nil, "도전 결과 요약 생성")
         expect(controller.activeChallenge == nil, "도전 종료")
-        expect(controller.totalStars == (result?.stars ?? -1), "별 클럽 별 반영",
+        expect(controller.dailyState.treasures[
+                DailyState.treasureKey(day: day, kind: kind)] == true,
+               "승리 판은 보물 3/3 기록")
+        expect(controller.dailyState.twists[day] == true, "일일 변형 달성 기록")
+        expect(controller.currentTreasureHunt?.day == day,
+               "결과 패널에서도 도전 날짜 보물 유지")
+        let winHunt = TreasureHunt.make(day: day, kind: kind,
+                                        options: controller.game.options)
+        expect(!controller.isTreasure(card(winHunt.keys[0].rank, winHunt.keys[0].suit)),
+               "수령한 보물은 금테 해제")
+        expect(controller.totalStars >= (result?.stars ?? -1) + 2, "별 클럽 별 반영",
                "\(controller.totalStars) / \(result?.stars ?? -1)")
         expect(controller.achievementStatus(id: "daily.first")?.unlocked == true,
                "일일 배지 획득")
@@ -1145,6 +1188,224 @@ enum SelfTest {
         controller.startDaily(kind: .klondike,
                               day: DailyClock.offset(controller.dailyWindowStart, by: -1))
         expect(controller.activeChallenge == nil, "범위 이전 날짜 시작 차단")
+    }
+
+    // MARK: v0.5 오늘의 보물·임무·변형
+
+    private static func checkDailyExtras() {
+        let day = "2026-05-10"
+        let dayB = "2026-05-11"
+        let options = GameOptions.standard
+
+        // 1) 보물: 날짜·게임 고정, 3장, 랭크 중복 없음
+        let hunt = TreasureHunt.make(day: day, kind: .klondike, options: options)
+        expect(hunt == TreasureHunt.make(day: day, kind: .klondike, options: options),
+               "보물 날짜 고정")
+        expect(hunt.keys.count == TreasureHunt.count, "보물 3장", "\(hunt.keys.count)")
+        expect(Set(hunt.keys).count == hunt.keys.count, "보물 카드 중복 없음")
+        expect(Set(hunt.keys.map(\.rank)).count == hunt.keys.count, "보물 랭크 중복 없음")
+        expect(hunt != TreasureHunt.make(day: dayB, kind: .klondike, options: options),
+               "보물 날짜마다 다름")
+        expect(hunt != TreasureHunt.make(day: day, kind: .spider, options: options),
+               "보물 게임마다 다름")
+
+        let spider1 = TreasureHunt.make(day: day, kind: .spider,
+                                        options: GameOptions(spiderSuits: 1))
+        expect(spider1.keys.allSatisfy { $0.suit == .spades },
+               "스파이더 1무늬 보물은 스페이드")
+        let spider2 = TreasureHunt.make(day: day, kind: .spider,
+                                        options: GameOptions(spiderSuits: 2))
+        expect(spider2.keys.allSatisfy { $0.suit == .spades || $0.suit == .hearts },
+               "스파이더 2무늬 보물 무늬 제한")
+
+        // 수집 판정: 판에 있으면 미수집, 파운데이션 도달·판에서 제거는 수집.
+        let game = GameFactory.make(kind: .klondike, seed: 7)
+        clear(game)
+        let keys = hunt.keys
+        put(game, .tableau, 0, keys.map { card($0.rank, $0.suit) })
+        expect(hunt.collectedCount(in: game) == 0, "판에 있으면 미수집")
+        put(game, .tableau, 0, keys.dropFirst().map { card($0.rank, $0.suit) })
+        put(game, .foundation, 0, [card(keys[0].rank, keys[0].suit)])
+        expect(hunt.collectedCount(in: game) == 1, "파운데이션 도달은 수집")
+        expect(hunt.isTreasure(card(keys[0].rank, keys[0].suit)), "보물 카드 판별")
+        let other = Suit.allCases.first { suit in
+            !keys.contains { $0.suit == suit && $0.rank == .ace }
+        } ?? .spades
+        expect(!hunt.isTreasure(card(.ace, other)), "보물 아닌 카드 판별")
+        put(game, .tableau, 0, [])
+        expect(hunt.collectedCount(in: game) == 3, "판에서 사라지면 수집",
+               "\(hunt.collectedCount(in: game))")
+
+        // 2) 임무: 3개·중복 없음·핵심 1개, 날짜 고정
+        let plan = MissionPlan.make(day: day)
+        expect(plan == MissionPlan.make(day: day), "임무 날짜 고정")
+        expect(plan.missions.count == MissionPlan.count, "임무 3개")
+        expect(Set(plan.missions.map(\.kind)).count == plan.missions.count, "임무 중복 없음")
+        expect(plan.missions.filter { $0.kind.isCore }.count == 1, "핵심 임무 1개")
+        var missionKinds = Set<MissionKind>()
+        for offset in 0..<24 {
+            let daily = MissionPlan.make(day: DailyClock.offset(day, by: offset))
+            missionKinds.formUnion(daily.missions.map(\.kind))
+        }
+        expect(missionKinds.count > MissionPlan.count, "날짜마다 임무가 달라짐",
+               "\(missionKinds.count)종")
+
+        var counters = MissionDay()
+        counters.wins = 1
+        counters.cleanWins = 1
+        counters.finished = 2
+        counters.score = 1_500
+        counters.dailyWins = 1
+        var progressState = DailyState()
+        progressState.recordTreasure(day: day, kind: .klondike)
+        progressState.recordTwist(day: day)
+        expect(plan.progress(.wins2, missions: counters, daily: progressState,
+                             today: day) == 1, "임무 승리 진행")
+        expect(plan.progress(.clean1, missions: counters, daily: progressState,
+                             today: day) == 1, "임무 무취소 진행")
+        expect(plan.progress(.plays3, missions: counters, daily: progressState,
+                             today: day) == 2, "임무 플레이 진행")
+        expect(plan.progress(.score2000, missions: counters, daily: progressState,
+                             today: day) == 1_500, "임무 점수 진행")
+        expect(plan.progress(.daily1, missions: counters, daily: progressState,
+                             today: day) == 1, "임무 일일 승리 진행")
+        expect(plan.progress(.treasure1, missions: counters, daily: progressState,
+                             today: day) == 1, "임무 보물 진행")
+        expect(plan.progress(.twist1, missions: counters, daily: progressState,
+                             today: day) == 1, "임무 변형 진행")
+        expect(plan.progress(.event1, missions: counters, daily: progressState,
+                             today: day) == 0, "임무 이벤트 미진행")
+
+        // 3) 변형: 날짜 고정, 4종, 달성 조건
+        expect(DailyTwist.make(day: day) == DailyTwist.make(day: day), "변형 날짜 고정")
+        expect(DailyTwist.noUndo.isMet(won: true, elapsed: 10,
+                                       usedUndo: false, usedHint: false),
+               "취소 금지 달성")
+        expect(!DailyTwist.noUndo.isMet(won: true, elapsed: 10,
+                                        usedUndo: true, usedHint: false),
+               "취소 사용 시 미달")
+        expect(!DailyTwist.noUndo.isMet(won: false, elapsed: 10,
+                                        usedUndo: false, usedHint: false),
+               "변형은 승리 필요")
+        expect(DailyTwist.noHint.isMet(won: true, elapsed: 10,
+                                       usedUndo: false, usedHint: false)
+               && !DailyTwist.noHint.isMet(won: true, elapsed: 10,
+                                           usedUndo: false, usedHint: true),
+               "힌트 금지 달성")
+        expect(DailyTwist.timeLimit.isMet(won: true,
+                                          elapsed: DailyTwist.timeLimitSeconds,
+                                          usedUndo: false, usedHint: false)
+               && !DailyTwist.timeLimit.isMet(won: true,
+                                              elapsed: DailyTwist.timeLimitSeconds + 1,
+                                              usedUndo: false, usedHint: false),
+               "시간 제한 달성")
+        expect(DailyTwist.cleanSheet.isMet(won: true, elapsed: 10,
+                                           usedUndo: false, usedHint: false)
+               && !DailyTwist.cleanSheet.isMet(won: true, elapsed: 10,
+                                               usedUndo: true, usedHint: false)
+               && !DailyTwist.cleanSheet.isMet(won: true, elapsed: 10,
+                                               usedUndo: false, usedHint: true),
+               "무결점 달성")
+        var twistKinds = Set<DailyTwist>()
+        for offset in 0..<40 {
+            twistKinds.insert(DailyTwist.make(day: DailyClock.offset(day, by: offset)))
+        }
+        expect(twistKinds.count == DailyTwist.allCases.count, "변형 4종 순환",
+               "\(twistKinds.count)종")
+        expect(L(DailyTwist.noUndo.titleKey) != DailyTwist.noUndo.titleKey
+               && L(DailyTwist.cleanSheet.detailKey) != DailyTwist.cleanSheet.detailKey,
+               "변형 문구 번역")
+
+        // 4) 별 합산
+        var state = DailyState()
+        expect(state.dailyStars(on: day) == 0, "보너스 없음")
+        state.recordTreasure(day: day, kind: .klondike)
+        state.recordTreasure(day: day, kind: .spider)
+        state.recordTwist(day: day)
+        state.missionRewardDays.insert(day)
+        expect(state.treasureCount(on: day) == 2, "보물 집계", "\(state.treasureCount(on: day))")
+        expect(state.treasureCount(on: dayB) == 0, "다른 날짜 보물 없음")
+        expect(state.dailyStars(on: day) == 4, "보물·변형·임무 별 합산",
+               "\(state.dailyStars(on: day))")
+        expect(state.totalStars == 4, "누적 별에 보너스 합산", "\(state.totalStars)")
+        expect(state.summary(on: day).stars == 4, "요약 별에 보너스 합산")
+
+        // 5) 저장 호환
+        var round = DailyState()
+        round.recordTreasure(day: day, kind: .klondike)
+        round.recordTwist(day: day)
+        var missionDay = MissionDay()
+        missionDay.wins = 2
+        missionDay.score = 1_500
+        round.setMissionDay(missionDay, for: day)
+        round.missionRewardDays.insert(day)
+        if let data = try? JSONEncoder().encode(round),
+           let back = try? JSONDecoder().decode(DailyState.self, from: data) {
+            expect(back.treasures == round.treasures && back.twists == round.twists
+                   && back.missionRewardDays == round.missionRewardDays
+                   && back.missionDay(day) == missionDay,
+                   "보물·임무·변형 저장 왕복")
+            expect(back.dailyStars(on: day) == 3, "저장 후 별 유지")
+        } else {
+            expect(false, "보물·임무·변형 인코딩")
+        }
+
+        let legacy = #"{"daily":{"2026-05-10|klondike":{"outcome":"won","score":10,"time":5,"moves":3,"met":[true,false,false]}}}"#
+        if let old = try? JSONDecoder().decode(DailyState.self, from: Data(legacy.utf8)) {
+            expect(old.treasures.isEmpty && old.twists.isEmpty
+                   && old.missions.isEmpty && old.missionRewardDays.isEmpty,
+                   "기존 daily.json 새 필드 기본값")
+            expect(old.dailyStars(on: day) == 1, "기존 기록 별 유지")
+        } else {
+            expect(false, "기존 daily.json 디코드")
+        }
+
+        // 6) 컨트롤러 연결: 자유 플레이 보물 표시·수집 기록
+        let controller = GameController()
+        controller.newGame(kind: .klondike)
+        guard let live = controller.currentTreasureHunt else {
+            expect(false, "자유 플레이 보물 표시")
+            return
+        }
+        expect(live.day == controller.today && live.kind == .klondike,
+               "자유 플레이 보물 날짜·게임")
+        expect(controller.currentTreasureHunt == live, "보물 캐시 재사용")
+
+        clear(controller.game)
+        let liveKeys = live.keys
+        for (index, key) in liveKeys.enumerated() {
+            put(controller.game, .foundation, index, [card(key.rank, key.suit)])
+        }
+        let freeSuits = Set(liveKeys.map(\.suit))
+        let aceSuit = Suit.allCases.first { !freeSuits.contains($0) } ?? .spades
+        put(controller.game, .tableau, 0, [card(.ace, aceSuit)])
+        controller.bump()
+        controller.doubleTap(pile: PileID(.tableau, 0), index: 0)
+        let treasureKey = DailyState.treasureKey(day: controller.today, kind: .klondike)
+        expect(controller.dailyState.treasures[treasureKey] == true,
+               "자유 플레이 보물 3/3 기록")
+        expect(controller.dailyState.totalStars >= 1, "보물 별이 별 클럽에 합산")
+        expect(controller.treasureClaimed, "보물 칩 수령 표시")
+
+        // 7) 변형이 붙은 일일 도전의 힌트·취소 차단
+        let twistDay = DailyClock.offset(DailyClock.todayKey(), by: -6)
+        let blocker = GameController()
+        blocker.startDaily(kind: .klondike, day: twistDay)
+        let twist = DailyTwist.make(day: twistDay)
+        expect(blocker.activeDailyTwist == twist, "일일 도전에 그날의 변형 적용")
+        if twist.blocksHint {
+            expect(!blocker.canHint, "힌트 금지 변형은 힌트 차단")
+            blocker.showHint()
+            expect(blocker.message == L("msg.twist.noHint"), "힌트 금지 안내")
+        } else {
+            expect(blocker.canHint, "힌트 가능한 변형")
+        }
+        if twist.blocksUndo {
+            blocker.undo()
+            expect(blocker.message == L("msg.twist.noUndo"), "취소 금지 안내")
+        }
+        expect(blocker.activeChallengeInfo?.twist == twist, "도전 배너에 변형 표시")
+        blocker.newGame(kind: .klondike)
     }
 
     // MARK: v0.4 자동 이동·자동 클리어

@@ -127,6 +127,9 @@ struct RootView: View {
             dailyChip
                 .padding(.trailing, 4)
 
+            treasureChip
+                .padding(.trailing, 4)
+
             statTile(L("hud.score"), value: "\(controller.score)", width: 76)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 statTile(L("hud.time"), value: controller.elapsedText, width: 66)
@@ -191,6 +194,36 @@ struct RootView: View {
         .help(L("action.daily"))
     }
 
+    /// 오늘의 보물 진행 칩. 자유 플레이·일일 도전에서만 보인다.
+    @ViewBuilder
+    private var treasureChip: some View {
+        if let hunt = controller.currentTreasureHunt {
+            let count = controller.treasureCollectedCount
+            let claimed = controller.treasureClaimed
+            let complete = count >= TreasureHunt.count
+            HStack(spacing: 5) {
+                Image(systemName: claimed ? "checkmark.seal.fill"
+                                          : (complete ? "diamond.fill" : "diamond"))
+                    .font(.system(size: 10, weight: .semibold))
+                Text("\(count)/\(TreasureHunt.count)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                if !claimed {
+                    Text(hunt.keys.map(\.description).joined(separator: " "))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Palette.textDim)
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(claimed || complete ? Palette.treasure : Palette.textPrimary)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .background(Capsule().fill(Palette.treasure.opacity(complete ? 0.20 : 0.10)))
+            .overlay(Capsule().stroke(Palette.treasure.opacity(complete ? 0.65 : 0.30),
+                                      lineWidth: 1))
+            .help(L("treasure.help"))
+        }
+    }
+
     private func challengeBanner(_ info: ActiveChallengeInfo) -> some View {
         HStack(spacing: 9) {
             Image(systemName: bannerSymbol(info.mode))
@@ -225,6 +258,26 @@ struct RootView: View {
                         .lineLimit(1)
                 }
                 .foregroundStyle(Palette.textDim)
+            }
+
+            if let twist = info.twist {
+                Rectangle()
+                    .fill(Palette.chromeLine.opacity(0.30))
+                    .frame(width: 1, height: 14)
+                    .padding(.horizontal, 2)
+
+                HStack(spacing: 4) {
+                    Image(systemName: twist.icon)
+                        .font(.system(size: 9, weight: .bold))
+                    Text(L(twist.titleKey))
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(Palette.treasure)
+                .padding(.horizontal, 7)
+                .frame(height: 18)
+                .background(Capsule().fill(Palette.treasure.opacity(0.14)))
+                .help(L(twist.detailKey))
             }
 
             Spacer(minLength: 8)
@@ -315,7 +368,7 @@ struct RootView: View {
             ChromeButton(title: L("action.hint"), systemImage: "lightbulb") {
                 controller.showHint()
             }
-            .disabled(controller.status != .playing)
+            .disabled(!controller.canHint)
 
             Spacer()
 
@@ -470,6 +523,22 @@ struct RootView: View {
                     Spacer()
                 }
             }
+
+            if summary.treasureCount > 0 || summary.twist != nil {
+                HStack(spacing: 6) {
+                    if summary.treasureCount > 0 {
+                        bonusChip(icon: "diamond.fill",
+                                  text: LF("result.treasure", summary.treasureCount,
+                                           TreasureHunt.count),
+                                  done: summary.treasureClaimed)
+                    }
+                    if let twist = summary.twist {
+                        bonusChip(icon: twist.icon, text: L(twist.titleKey),
+                                  done: summary.twistMet)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -482,6 +551,19 @@ struct RootView: View {
                         .stroke(Palette.chromeLine.opacity(0.22), lineWidth: 1)
                 )
         )
+    }
+
+    private func bonusChip(icon: String, text: String, done: Bool) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: done ? "checkmark.seal.fill" : icon)
+                .font(.system(size: 8, weight: .semibold))
+            Text(text)
+                .font(.system(size: 9, weight: .medium))
+        }
+        .foregroundStyle(done ? Palette.treasure : Palette.textDim)
+        .padding(.horizontal, 7)
+        .frame(height: 18)
+        .background(Capsule().fill((done ? Palette.treasure : Palette.textDim).opacity(0.12)))
     }
 }
 

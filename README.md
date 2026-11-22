@@ -25,6 +25,18 @@ per game is recorded; replays are practice. A separate **Today's Event** rotates
 rules, and title each day. Stars feed the **Star Club**, which unlocks three more tables,
 three more card backs, and 18 badges across 20 levels.
 
+**Today's extras** sit on top of the daily deal:
+
+- **Treasure** — three gold-framed cards per game (seeded by date and options). Get all three
+  to a foundation or off the table for one star. Five per day at most.
+- **Missions** — three action goals for today (win two games, clear without undo, score 2,000, …).
+  Clear all three for one star.
+- **Twist** — one restriction on today's daily challenges: no undo, no hints, a 12-minute limit,
+  or a clean sheet. Win under it for one star.
+
+A day now holds up to **25 stars**: 15 daily + 3 event + 5 treasure + 1 mission + 1 twist.
+Treasure, missions, and twists only count for today's date.
+
 ## Collections
 
 **Collections** are fixed challenge sets inside the Star Club: five game collections (eight
@@ -54,16 +66,19 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.4.7 — all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
+v0.5.0 — all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
 plus difficulty badges (Easy/Normal/Hard/Expert) across collections, daily challenges, and events,
 daily challenges with a date picker (last month through today) that keeps the date you are playing,
 a rotating daily event,
+**today's treasure** (three gold-framed cards per game, one star per completed set),
+**today's missions** (three action goals, one star for all three),
+**today's twist** (no undo, no hints, a 12-minute limit, or a clean sheet on daily challenges),
 the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 376/376, 35 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.4.7, build 11).
+Rules tests 29/29, headless UI/state self-test 434/434, 36 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.5.0, build 12).
 
 ## Install
 

@@ -58,6 +58,8 @@ enum Palette {
     static let textPrimary = Color(hex: "#F6F3EA")
     static let textDim = Color(hex: "#B9C4B6")
     static let danger = Color(hex: "#E5484D")
+    /// 오늘의 보물 카드 금테·보물 칩.
+    static let treasure = Color(hex: "#E0B84C")
     static let controlBG = Color.white.opacity(0.10)
     static let controlHover = Color.white.opacity(0.18)
     static let controlFG = Color(hex: "#F6F3EA")

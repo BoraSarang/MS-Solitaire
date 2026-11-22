@@ -344,7 +344,8 @@ struct BoardView: View {
             if let drag, spot.pile == drag.pile, spot.index >= drag.index { continue }
             if moving.contains(spot.card.id) { continue }
             if spot.card.isFaceUp {
-                drawCardFace(&ctx, card: spot.card, rect: spot.rect)
+                drawCardFace(&ctx, card: spot.card, rect: spot.rect,
+                             treasure: controller.isTreasure(spot.card))
             } else {
                 drawCardBack(&ctx, rect: spot.rect, style: controller.settings.back, theme: back)
             }
@@ -365,7 +366,8 @@ struct BoardView: View {
                 }
                 let rect = base.offsetBy(dx: drag.translation.width,
                                          dy: drag.translation.height)
-                drawCardFace(&ctx, card: card, rect: rect)
+                drawCardFace(&ctx, card: card, rect: rect,
+                             treasure: controller.isTreasure(card))
             }
         }
 
@@ -384,10 +386,12 @@ struct BoardView: View {
             switch item.kind {
             case .move:
                 if p >= 1 { continue }
-                drawCardFace(&local, card: item.card, rect: rect)
+                drawCardFace(&local, card: item.card, rect: rect,
+                             treasure: controller.isTreasure(item.card))
             case .remove:
                 local.opacity = 1 - eased
-                drawCardFace(&local, card: item.card, rect: rect)
+                drawCardFace(&local, card: item.card, rect: rect,
+                             treasure: controller.isTreasure(item.card))
             }
         }
     }
