@@ -49,6 +49,9 @@ struct RootView: View {
         .sheet(isPresented: $controller.showCollections) {
             CollectionsView(controller: controller)
         }
+        .sheet(isPresented: $controller.showJourney) {
+            JourneyView(controller: controller, tab: $controller.journeyTab)
+        }
         .sheet(isPresented: $controller.showHelp) {
             HelpView(controller: controller)
         }
@@ -307,6 +310,8 @@ struct RootView: View {
         case .daily: return "calendar"
         case .event: return "sparkles"
         case .collection: return "square.stack.3d.up"
+        case .weekly: return "flag.2.crossed"
+        case .puzzle: return "puzzlepiece.extension"
         }
     }
 
@@ -378,6 +383,9 @@ struct RootView: View {
             ChromeButton(title: L("action.stats"), systemImage: "chart.bar") {
                 controller.showStats = true
             }
+            ChromeButton(title: L("action.journey"), systemImage: "map") {
+                controller.openJourney(.weekly)
+            }
             ChromeButton(title: L("action.collections"), systemImage: "square.stack.3d.up") {
                 controller.showCollections = true
             }
@@ -429,11 +437,31 @@ struct RootView: View {
                         Button {
                             controller.returnToChallengeList()
                         } label: {
-                            Text(summary.mode == .collection
-                                 ? L("action.backCollections")
-                                 : L("action.backDaily"))
+                            Text(backLabel(summary.mode))
                         }
                         .buttonStyle(PanelButtonStyle(prominent: true))
+
+                        if summary.mode == .weekly {
+                            if summary.weeklyCompleted {
+                                Text(LF("weekly.chest.result", summary.weeklyChestStars))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Palette.treasure)
+                            } else if summary.weeklyFailed {
+                                Button {
+                                    controller.restartWeeklyRun()
+                                } label: {
+                                    Text(L("weekly.restart"))
+                                }
+                                .buttonStyle(PanelButtonStyle(prominent: false))
+                            } else {
+                                Button {
+                                    controller.startNextWeeklyStage()
+                                } label: {
+                                    Text(won ? L("weekly.continue") : L("weekly.retry"))
+                                }
+                                .buttonStyle(PanelButtonStyle(prominent: true))
+                            }
+                        }
                     } else {
                         Button {
                             controller.newGame()
@@ -472,6 +500,15 @@ struct RootView: View {
                     )
             )
             .shadow(color: .black.opacity(0.4), radius: 30, y: 12)
+        }
+    }
+
+    private func backLabel(_ mode: ChallengeMode) -> String {
+        switch mode {
+        case .collection: return L("action.backCollections")
+        case .daily, .event: return L("action.backDaily")
+        case .weekly: return L("weekly.back")
+        case .puzzle: return L("puzzle.back")
         }
     }
 
@@ -535,6 +572,29 @@ struct RootView: View {
                     if let twist = summary.twist {
                         bonusChip(icon: twist.icon, text: L(twist.titleKey),
                                   done: summary.twistMet)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+
+            if summary.weeklyStage > 0 || controller.lastAlbumCard != nil {
+                HStack(spacing: 6) {
+                    if summary.weeklyStage > 0 {
+                        bonusChip(icon: "flag.2.crossed",
+                                  text: LF("weekly.stage.chip", summary.weeklyStage,
+                                           summary.weeklyTotal),
+                                  done: summary.weeklyCompleted)
+                        if summary.weeklyChestStars > 0 {
+                            bonusChip(icon: "shippingbox.fill",
+                                      text: LF("weekly.chest.chip",
+                                               summary.weeklyChestStars),
+                                      done: true)
+                        }
+                    }
+                    if let card = controller.lastAlbumCard {
+                        bonusChip(icon: "rectangle.stack.badge.plus",
+                                  text: LF("album.gained", card.description),
+                                  done: true)
                     }
                     Spacer(minLength: 0)
                 }

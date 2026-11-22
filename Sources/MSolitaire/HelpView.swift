@@ -68,6 +68,15 @@ struct HelpView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
+                    Text(L("help.adventure.title"))
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(L("help.adventure.body"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
                     Text(L("help.auto.title"))
                         .font(.system(size: 13, weight: .semibold))
                     Text(L("help.auto.body"))

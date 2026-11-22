@@ -99,6 +99,8 @@ struct GameCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
             Button(L("menu.collections")) { controller.showCollections = true }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
+            Button(L("menu.adventure")) { controller.openJourney(.weekly) }
+                .keyboardShortcut("j", modifiers: .command)
             Button(L("menu.settings")) { controller.showSettings = true }
                 .keyboardShortcut(",", modifiers: .command)
             Button(L("menu.help")) { controller.showHelp = true }

@@ -128,8 +128,14 @@ final class GameController: ObservableObject {
     @Published private(set) var dailyState: DailyState
     @Published private(set) var collectionState: CollectionState
     @Published private(set) var achievementState: AchievementState
+    @Published private(set) var weeklyState: WeeklyState
+    @Published private(set) var seasonState: SeasonState
+    @Published private(set) var albumState: AlbumState
+    @Published private(set) var puzzleState: PuzzleState
     @Published private(set) var activeChallenge: ActiveChallenge?
     @Published private(set) var lastChallengeSummary: ChallengeSummary?
+    /// 마지막 승리에서 앨범에 추가된 카드. 결과 패널에서 한 번 보여 준다.
+    @Published private(set) var lastAlbumCard: AlbumCard?
     @Published var selection: Selection?
     @Published var hint: Hint?
     @Published var message: String?
@@ -143,6 +149,8 @@ final class GameController: ObservableObject {
     @Published var showDaily = false
     @Published var showStarClub = false
     @Published var showCollections = false
+    @Published var showJourney = false
+    @Published var journeyTab: JourneyTab = .weekly
     @Published var showHelp = false
     @Published var showNewConfirm = false
     @Published var showRestartConfirm = false
@@ -186,6 +194,10 @@ final class GameController: ObservableObject {
     private static var dailyURL: URL { supportURL.appendingPathComponent("daily.json") }
     private static var achievementsURL: URL { supportURL.appendingPathComponent("achievements.json") }
     private static var collectionsURL: URL { supportURL.appendingPathComponent("collections.json") }
+    private static var weeklyURL: URL { supportURL.appendingPathComponent("weekly.json") }
+    private static var seasonURL: URL { supportURL.appendingPathComponent("season.json") }
+    private static var albumURL: URL { supportURL.appendingPathComponent("album.json") }
+    private static var puzzlesURL: URL { supportURL.appendingPathComponent("puzzles.json") }
     private static var logURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/MS-Solitaire.log")
@@ -201,6 +213,14 @@ final class GameController: ObservableObject {
             ?? CollectionState()
         let loadedAchievements = Self.load(AchievementState.self, from: Self.achievementsURL)
             ?? AchievementState()
+        let loadedWeekly = Self.load(WeeklyState.self, from: Self.weeklyURL)
+            ?? WeeklyState()
+        let loadedSeason = Self.load(SeasonState.self, from: Self.seasonURL)
+            ?? SeasonState()
+        let loadedAlbum = Self.load(AlbumState.self, from: Self.albumURL)
+            ?? AlbumState()
+        let loadedPuzzles = Self.load(PuzzleState.self, from: Self.puzzlesURL)
+            ?? PuzzleState()
 
         var startKind: GameKind = .klondike
         var startGame: BaseGame
@@ -246,6 +266,10 @@ final class GameController: ObservableObject {
         self.dailyState = loadedDaily
         self.collectionState = loadedCollections
         self.achievementState = loadedAchievements
+        self.weeklyState = loadedWeekly
+        self.seasonState = loadedSeason
+        self.albumState = loadedAlbum
+        self.puzzleState = loadedPuzzles
         self.kind = startKind
         self.game = startGame
         self.elapsed = startElapsed
@@ -325,6 +349,10 @@ final class GameController: ObservableObject {
         Self.write(dailyState, to: Self.dailyURL)
         Self.write(collectionState, to: Self.collectionsURL)
         Self.write(achievementState, to: Self.achievementsURL)
+        Self.write(weeklyState, to: Self.weeklyURL)
+        Self.write(seasonState, to: Self.seasonURL)
+        Self.write(albumState, to: Self.albumURL)
+        Self.write(puzzleState, to: Self.puzzlesURL)
     }
 
     private func settingsChanged(from old: AppSettings) {
@@ -375,6 +403,7 @@ final class GameController: ObservableObject {
         usedUndoThisGame = false
         usedHintThisGame = false
         lastChallengeSummary = nil
+        lastAlbumCard = nil
         showWin = false
         showLost = false
     }
@@ -405,8 +434,13 @@ final class GameController: ObservableObject {
         dailyState = DailyState()
         collectionState = CollectionState()
         achievementState = AchievementState()
+        weeklyState = WeeklyState()
+        seasonState = SeasonState()
+        albumState = AlbumState()
+        puzzleState = PuzzleState()
         activeChallenge = nil
         lastChallengeSummary = nil
+        lastAlbumCard = nil
         gameDay = today
         usedUndoThisGame = false
         usedHintThisGame = false
@@ -422,14 +456,22 @@ final class GameController: ObservableObject {
         resetProgress()
     }
 
-    /// 자체 검사·스냅숏 복원용. 통계·일일·컬렉션·배지를 한 번에 교체한다.
+    /// 자체 검사·스냅숏 복원용. 통계·일일·컬렉션·배지·여정 상태를 한 번에 교체한다.
     func restoreProgress(stats: Stats, daily: DailyState,
                          collections: CollectionState = CollectionState(),
-                         achievements: AchievementState) {
+                         achievements: AchievementState,
+                         weekly: WeeklyState = WeeklyState(),
+                         season: SeasonState = SeasonState(),
+                         album: AlbumState = AlbumState(),
+                         puzzles: PuzzleState = PuzzleState()) {
         self.stats = stats
         self.dailyState = daily
         self.collectionState = collections
         self.achievementState = achievements
+        self.weeklyState = weekly
+        self.seasonState = season
+        self.albumState = album
+        self.puzzleState = puzzles
         Self.write(stats, to: Self.statsURL)
         saveChallenges()
         bump()
@@ -446,6 +488,10 @@ final class GameController: ObservableObject {
                 startEvent(day: active.id, practice: true)
             case .collection:
                 startCollectionChallenge(id: active.id, autoRestart: true)
+            case .weekly:
+                startWeeklyStage()
+            case .puzzle:
+                startPuzzle(id: active.id)
             }
             return
         }
@@ -479,7 +525,7 @@ final class GameController: ObservableObject {
         showRestartConfirm = false
     }
 
-    /// 결과 패널에서 도전 목록으로 돌아간다. 컬렉션은 마지막 컬렉션 상세로 바로 연다.
+    /// 결과 패널에서 도전 목록으로 돌아간다. 컬렉션·주간·퍼즐은 해당 화면으로 연다.
     func returnToChallengeList() {
         guard let summary = lastChallengeSummary else { return }
         showWin = false
@@ -490,6 +536,12 @@ final class GameController: ObservableObject {
         case .daily, .event:
             dailyReturnDay = summary.id
             showDaily = true
+        case .weekly:
+            journeyTab = .weekly
+            showJourney = true
+        case .puzzle:
+            journeyTab = .puzzles
+            showJourney = true
         }
     }
 
@@ -698,8 +750,10 @@ final class GameController: ObservableObject {
     private func abandonActiveChallenge() -> Bool {
         guard let active = activeChallenge else { return false }
         activeChallenge = nil
-        // 컬렉션은 재도전이 자유로워 기권을 기록하지 않는다.
-        if active.mode == .collection { return false }
+        // 컬렉션·주간·퍼즐은 나가도 기권을 기록하지 않는다(재도전 자유).
+        if active.mode == .collection || active.mode == .weekly || active.mode == .puzzle {
+            return false
+        }
         guard active.ranked else { return false }
         let result = DailyResult.abandoned(score: game.score, time: elapsed,
                                            moves: game.moves)
@@ -715,6 +769,12 @@ final class GameController: ObservableObject {
             dailyState.recordEvent(day: active.id, result: result)
         case .collection:
             collectionState.record(challengeID: active.id, result: result)
+        case .weekly:
+            guard let parsed = WeeklyPlan.parseStageID(active.id) else { return }
+            weeklyState.record(weekStart: parsed.weekStart, stage: parsed.stage,
+                               result: result)
+        case .puzzle:
+            puzzleState.record(puzzleID: active.id, result: result)
         }
         saveChallenges()
     }
@@ -743,7 +803,31 @@ final class GameController: ObservableObject {
                                        goals: entry.challenge.goals,
                                        ranked: true,
                                        difficultyTier: entry.challenge.tier)
+        case .weekly:
+            guard let parsed = WeeklyPlan.parseStageID(active.id) else { return nil }
+            let plan = WeeklyPlan.make(weekStart: parsed.weekStart)
+            guard parsed.stage < plan.stages.count else { return nil }
+            let stage = plan.stages[parsed.stage]
+            return ActiveChallengeInfo(mode: .weekly,
+                                       title: weeklyStageTitle(stage),
+                                       labelKey: "weekly.attempt",
+                                       goals: stage.goals,
+                                       ranked: true,
+                                       difficultyTier: stage.difficulty)
+        case .puzzle:
+            guard let puzzle = PuzzleCatalog.puzzle(id: active.id) else { return nil }
+            return ActiveChallengeInfo(mode: .puzzle,
+                                       title: puzzle.name,
+                                       labelKey: "puzzle.attempt",
+                                       goals: puzzle.goals,
+                                       ranked: true,
+                                       difficultyTier: puzzle.difficulty)
         }
+    }
+
+    private func weeklyStageTitle(_ stage: WeeklyStage) -> String {
+        stage.isBoss ? LF("weekly.boss.title", L(stage.kind.titleKey))
+                     : LF("weekly.stage.title", stage.number, L(stage.kind.titleKey))
     }
 
     private func collectionTitle(_ collection: CollectionDef,
@@ -825,10 +909,155 @@ final class GameController: ObservableObject {
         game.status == .playing && !(activeDailyTwist?.blocksHint ?? false)
     }
 
+    // MARK: 주간 원정대
+
+    var currentWeekStart: String { WeekClock.start(day: today) }
+    var currentWeekEnd: String { WeekClock.end(start: currentWeekStart) }
+
+    var weeklyPlan: WeeklyPlan { WeeklyPlan.make(weekStart: currentWeekStart) }
+
+    var currentWeeklyRun: WeeklyRun {
+        weeklyState.run(weekStart: currentWeekStart)
+            ?? WeeklyRun(weekStart: currentWeekStart)
+    }
+
+    func weeklyStageResult(index: Int) -> DailyResult? {
+        currentWeeklyRun.results[index]
+    }
+
+    func isActiveWeekly(stageIndex: Int) -> Bool {
+        guard let active = activeChallenge, active.mode == .weekly,
+              let parsed = WeeklyPlan.parseStageID(active.id) else { return false }
+        return parsed.weekStart == currentWeekStart && parsed.stage == stageIndex
+    }
+
+    /// 이번 주 원정대의 다음 단계를 시작한다.
+    func startWeeklyStage() {
+        let weekStart = currentWeekStart
+        let run = weeklyState.ensureRun(weekStart: weekStart)
+        let plan = WeeklyPlan.make(weekStart: weekStart)
+        guard !run.completed else {
+            showMessage(L("msg.weekly.complete.already"))
+            return
+        }
+        guard !run.failed else {
+            showMessage(L("msg.weekly.failed"))
+            return
+        }
+        guard run.stage < plan.stages.count else { return }
+        if isActiveWeekly(stageIndex: run.stage) {
+            showMessage(L("msg.challenge.inprogress"))
+            showJourney = false
+            return
+        }
+        let stage = plan.stages[run.stage]
+        _ = abandonActiveChallenge()
+        applyChallenge(mode: .weekly,
+                       id: WeeklyPlan.stageID(weekStart: weekStart, stage: run.stage),
+                       kind: stage.kind, seed: stage.seed,
+                       options: stage.options, ranked: true)
+        showMessage(LF("msg.weekly.started", stage.number))
+        showJourney = false
+        SoundPlayer.shared.play(.deal)
+    }
+
+    /// 실패한 원정대를 1단계부터 다시 시작한다.
+    func restartWeeklyRun() {
+        weeklyState.restart(weekStart: currentWeekStart)
+        saveChallenges()
+        showJourney = false
+        startWeeklyStage()
+    }
+
+    /// 결과 패널에서 바로 다음 단계로 넘어간다.
+    func startNextWeeklyStage() {
+        showWin = false
+        showLost = false
+        startWeeklyStage()
+    }
+
+    // MARK: 시즌
+
+    var seasonMonthStart: String { DailyClock.startOfMonth(today) }
+
+    /// 이번 달 시즌 XP = 일일·이벤트 별 + 그 달 주간 별.
+    func seasonXP(month monthStart: String) -> Int {
+        let daily = DailyClock.days(inMonthOf: monthStart).reduce(0) {
+            $0 + dailyState.dailyStars(on: $1)
+        }
+        return daily + weeklyState.stars(inMonthOf: monthStart)
+    }
+
+    var currentSeasonXP: Int { seasonXP(month: seasonMonthStart) }
+
+    func isSeasonTierClaimed(_ tier: SeasonTier) -> Bool {
+        seasonState.isClaimed(month: seasonMonthStart, tier: tier.index)
+    }
+
+    func canClaimSeasonTier(_ tier: SeasonTier) -> Bool {
+        !isSeasonTierClaimed(tier) && currentSeasonXP >= tier.xp
+    }
+
+    func claimSeasonTier(_ tier: SeasonTier) {
+        guard canClaimSeasonTier(tier) else { return }
+        seasonState.claim(month: seasonMonthStart, tier: tier.index)
+        saveChallenges()
+        showMessage(LF("msg.season.claim", tier.stars))
+        bump()
+    }
+
+    // MARK: 퍼즐 랩
+
+    func puzzles(for kind: GameKind) -> [PuzzleDef] {
+        PuzzleCatalog.puzzles(for: kind)
+    }
+
+    func puzzleResult(id: String) -> DailyResult? {
+        puzzleState.result(id: id)
+    }
+
+    func isActivePuzzle(id: String) -> Bool {
+        activeChallenge?.mode == .puzzle && activeChallenge?.id == id
+    }
+
+    func startPuzzle(id: String) {
+        guard let puzzle = PuzzleCatalog.puzzle(id: id) else { return }
+        if isActivePuzzle(id: id) {
+            showMessage(L("msg.challenge.inprogress"))
+            showJourney = false
+            return
+        }
+        _ = abandonActiveChallenge()
+        applyChallenge(mode: .puzzle, id: puzzle.id, kind: puzzle.kind,
+                       seed: puzzle.seed, options: puzzle.options, ranked: true)
+        showMessage(L("msg.puzzle.started"))
+        showJourney = false
+        SoundPlayer.shared.play(.deal)
+    }
+
+    // MARK: 여정 화면
+
+    func openJourney(_ tab: JourneyTab) {
+        journeyTab = tab
+        showJourney = true
+    }
+
     // MARK: 별 클럽
 
-    var totalStars: Int { dailyState.totalStars + collectionState.totalStars }
+    var totalStars: Int {
+        dailyState.totalStars
+            + collectionState.totalStars
+            + weeklyState.totalStars
+            + seasonState.totalStars
+            + albumState.stars
+            + puzzleState.totalStars
+    }
     var starLevel: Int { StarClub.level(for: totalStars) }
+
+    var weeklyStars: Int { weeklyState.totalStars }
+    var albumStars: Int { albumState.stars }
+    var puzzleStars: Int { puzzleState.totalStars }
+    var seasonBonusStars: Int { seasonState.totalStars }
 
     var availableTableKeys: [String] {
         tableKeys.filter { StarClub.requiredLevel(forTable: $0) <= starLevel }
@@ -1293,6 +1522,7 @@ final class GameController: ObservableObject {
 
                 recordTwist(active: active)
                 finishChallenge()
+                unlockAlbumCard()
                 updateMissions(active: active, won: true,
                                clean: clean, noHint: !usedHintThisGame)
                 showWin = true
@@ -1324,6 +1554,19 @@ final class GameController: ObservableObject {
     }
 
     // MARK: 보물·변형·임무 기록
+
+    /// 승리할 때마다 앨범 카드 한 장을 연다. 52장을 다 모으면 더 열지 않는다.
+    private func unlockAlbumCard() {
+        let suitsBefore = albumState.rewardedSuits
+        guard let card = albumState.unlockNext() else { return }
+        lastAlbumCard = card
+        if albumState.complete {
+            showMessage(L("msg.album.complete"))
+        } else if albumState.rewardedSuits.count > suitsBefore.count {
+            showMessage(LF("msg.album.suit", L(card.suit.nameKey)))
+        }
+        Self.write(albumState, to: Self.albumURL)
+    }
 
     private func treasureHunt(for active: ActiveChallenge?) -> TreasureHunt? {
         if let active, active.mode != .daily { return nil }
@@ -1422,6 +1665,34 @@ final class GameController: ObservableObject {
                                               usedHint: usedHintThisGame)
             title = collectionTitle(entry.collection, entry.challenge)
             labelKey = "collection.attempt"
+        case .weekly:
+            guard let parsed = WeeklyPlan.parseStageID(active.id) else {
+                activeChallenge = nil
+                return
+            }
+            let plan = WeeklyPlan.make(weekStart: parsed.weekStart)
+            guard parsed.stage < plan.stages.count else {
+                activeChallenge = nil
+                return
+            }
+            let stage = plan.stages[parsed.stage]
+            goals = stage.goals
+            result = stage.evaluate(game: game, elapsed: elapsed,
+                                    usedUndo: usedUndoThisGame,
+                                    usedHint: usedHintThisGame)
+            title = weeklyStageTitle(stage)
+            labelKey = "weekly.attempt"
+        case .puzzle:
+            guard let puzzle = PuzzleCatalog.puzzle(id: active.id) else {
+                activeChallenge = nil
+                return
+            }
+            goals = puzzle.goals
+            result = puzzle.evaluate(game: game, elapsed: elapsed,
+                                     usedUndo: usedUndoThisGame,
+                                     usedHint: usedHintThisGame)
+            title = puzzle.name
+            labelKey = "puzzle.attempt"
         }
 
         if active.ranked || active.mode == .collection {
@@ -1443,6 +1714,18 @@ final class GameController: ObservableObject {
         if active.mode == .daily {
             summary.twist = DailyTwist.make(day: active.id)
             summary.twistMet = dailyState.twists[active.id] == true
+        }
+        if active.mode == .weekly, let parsed = WeeklyPlan.parseStageID(active.id) {
+            let run = weeklyState.run(weekStart: parsed.weekStart)
+                ?? WeeklyRun(weekStart: parsed.weekStart)
+            summary.weeklyStage = parsed.stage + 1
+            summary.weeklyTotal = WeeklyPlan.stageCount
+            summary.weeklyCompleted = run.completed
+            summary.weeklyFailed = run.failed
+            summary.weeklyChestStars = run.chestStars
+        }
+        if active.mode == .puzzle, let puzzle = PuzzleCatalog.puzzle(id: active.id) {
+            summary.puzzlePar = puzzle.parMoves
         }
         lastChallengeSummary = summary
         activeChallenge = nil
