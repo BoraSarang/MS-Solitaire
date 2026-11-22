@@ -275,6 +275,8 @@ enum SelfTest {
         emit("klondike-en", RootView(controller: controller)
                 .frame(width: Metrics.windowW, height: Metrics.windowH))
 
+        emit("cards-ko", CardSheetProbe())
+
         print("PNG \(index - 1)장 → \(dir.path)")
         return 0
     }
@@ -461,6 +463,25 @@ enum SelfTest {
             }
             .frame(width: Metrics.cardW * scale, height: Metrics.cardH * scale)
             .background(Color.white)
+        }
+    }
+
+    /// 1~10 핍 배치를 한 장에 모아 겹침·이음매를 눈으로 확인하는 표본.
+    struct CardSheetProbe: View {
+        var body: some View {
+            VStack(spacing: 10) {
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: 10) {
+                        ForEach(1...10, id: \.self) { value in
+                            CardFaceProbe(rank: Rank(rawValue: value)!,
+                                          suit: row == 0 ? .spades : .hearts,
+                                          scale: 1)
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .background(Color(nsColor: .windowBackgroundColor))
         }
     }
 
@@ -2180,7 +2201,17 @@ enum SelfTest {
                     closest = min(closest, (dx * dx + dy * dy).squareRoot())
                 }
             }
-            expect(closest >= layout.size, "\(value) 핍끼리 겹치지 않음",
+            // 중심 거리만 보면 7·8의 대각 배치(14, 15)가 20pt 핍에서 통과해 버린다.
+            // 실제 겹침은 두 핍의 가로·세로 간격이 모두 핍 크기보다 작을 때 생긴다.
+            var overlapping = false
+            for i in layout.centers.indices {
+                for j in layout.centers.indices where j > i {
+                    let dx = abs(layout.centers[i].x - layout.centers[j].x)
+                    let dy = abs(layout.centers[i].y - layout.centers[j].y)
+                    if dx < layout.size && dy < layout.size { overlapping = true }
+                }
+            }
+            expect(!overlapping, "\(value) 핍끼리 겹치지 않음",
                    "가장 가까운 중심 \(Int(closest))px · 핍 \(Int(layout.size))px")
         }
     }
