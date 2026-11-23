@@ -83,8 +83,10 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.7.2 — a retry list that gathers every challenge you started but did not finish (failed or partial),
-with practice-only replays for daily challenges and events, record retries for collections and puzzles,
+v0.7.3 — diamonds are drawn as real rhombi (they used to collapse into circles) and every suit shape is
+pre-flattened into fine polylines, so no hairline gap can appear along a curved pip edge in the live window,
+with a retry list that gathers every challenge you started but did not finish (failed or partial),
+practice-only replays for daily challenges and events, record retries for collections and puzzles,
 and a weekly restart, plus failed/partial status on the calendar, today's header, collection rows, and puzzle tiles,
 all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
 plus difficulty badges (Easy/Normal/Hard/Expert) across collections, daily challenges, and events,
@@ -99,8 +101,8 @@ the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 588/588, 44 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.2, build 15).
+Rules tests 29/29, headless UI/state self-test 614/614, 44 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.3, build 16).
 
 ## Install
 
