@@ -154,6 +154,12 @@ struct CollectionsView: View {
         let unlocked = controller.isCollectionUnlocked(id: collection.id)
         let accent = Color(hex: collection.accentHex)
         let percent = Int((progress.xp * 100).rounded())
+        let unresolved = collection.challenges.filter { challenge in
+            guard let result = controller.collectionResult(challengeID: challenge.id) else {
+                return false
+            }
+            return result.outcome != .won || result.stars < challenge.goals.count
+        }.count
 
         return Button {
             if unlocked {
@@ -205,6 +211,18 @@ struct CollectionsView: View {
             .overlay(alignment: .center) {
                 if !unlocked {
                     lockedOverlay(collection)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if unresolved > 0 {
+                    Text(LF("retry.unresolved.badge", unresolved))
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(height: 15)
+                        .background(Capsule().fill(Palette.danger.opacity(0.92)))
+                        .padding(6)
+                        .help(L("retry.unresolved.help"))
                 }
             }
             .opacity(unlocked ? 1 : 0.72)
@@ -471,6 +489,9 @@ struct CollectionDetailView: View {
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary)
                     DifficultyBadge(tier: challenge.tier, compact: true)
+                    if let result, let badge = result.badgeKind, badge != .cleared {
+                        ChallengeStatusBadge(kind: badge, compact: true)
+                    }
                     if active {
                         Text(L("daily.inprogress"))
                             .font(.system(size: 8, weight: .bold))
@@ -527,6 +548,15 @@ struct CollectionDetailView: View {
                                 lineWidth: active ? 1.5 : 1)
                 )
         )
+        .overlay(alignment: .leading) {
+            if let result, let badge = result.badgeKind, badge != .cleared {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(badge.color)
+                    .frame(width: 3)
+                    .padding(.vertical, 7)
+                    .padding(.leading, 2)
+            }
+        }
     }
 
     private func goalChip(_ goal: DailyGoal, met: Bool) -> some View {

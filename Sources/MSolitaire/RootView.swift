@@ -471,6 +471,16 @@ struct RootView: View {
                         .buttonStyle(PanelButtonStyle(prominent: true))
                     }
 
+                    if !won, controller.lastChallengeSummary != nil {
+                        Button {
+                            controller.showLost = false
+                            controller.openJourney(.retry)
+                        } label: {
+                            Text(L("retry.open"))
+                        }
+                        .buttonStyle(PanelButtonStyle(prominent: false))
+                    }
+
                     Button {
                         controller.showWin = false
                         controller.showLost = false

@@ -1042,6 +1042,68 @@ final class GameController: ObservableObject {
         showJourney = true
     }
 
+    // MARK: 재도전
+
+    /// 도전했지만 해결하지 못한 항목. 시작도 안 한 도전은 결과 키가 없어 빠진다.
+    var retryItems: [RetryItem] {
+        RetryCatalog.items(daily: dailyState,
+                           collections: collectionState,
+                           puzzles: puzzleState,
+                           weeklyRun: currentWeeklyRun,
+                           weekStart: currentWeekStart,
+                           today: today,
+                           windowStart: dailyWindowStart)
+    }
+
+    /// 여정 탭 배지. 만료된 항목은 세지 않는다.
+    var retryFailedCount: Int {
+        retryItems.filter { $0.status == .failed && !$0.expired }.count
+    }
+
+    /// 이 항목이 지금 판으로 진행 중인지.
+    func isActive(_ item: RetryItem) -> Bool {
+        guard let active = activeChallenge else { return false }
+        switch item.mode {
+        case .daily:
+            return active.mode == .daily && active.id == item.day
+                && active.gameKind == item.kind
+        case .event:
+            return active.mode == .event && active.id == item.day
+        case .collection:
+            return active.mode == .collection && active.id == item.challengeID
+        case .puzzle:
+            return active.mode == .puzzle && active.id == item.challengeID
+        case .weekly:
+            guard active.mode == .weekly,
+                  let parsed = WeeklyPlan.parseStageID(active.id) else { return false }
+            return parsed.weekStart == currentWeekStart
+        }
+    }
+
+    /// 재도전 목록에서 고른 항목을 바로 시작한다.
+    func performRetry(_ item: RetryItem) {
+        guard item.isActionable else { return }
+        showJourney = false
+        switch item.action {
+        case .practice:
+            if item.mode == .event {
+                startEvent(day: item.day)
+            } else {
+                startDaily(kind: item.kind, day: item.day)
+            }
+        case .retry:
+            if item.mode == .collection {
+                startCollectionChallenge(id: item.challengeID)
+            } else if item.mode == .puzzle {
+                startPuzzle(id: item.challengeID)
+            }
+        case .weeklyRestart:
+            restartWeeklyRun()
+        case .expired:
+            break
+        }
+    }
+
     // MARK: 별 클럽
 
     var totalStars: Int {

@@ -7,6 +7,7 @@ struct JourneyView: View {
     @ObservedObject var controller: GameController
     @Binding var tab: JourneyTab
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.snapshotRender) private var snapshotRender
 
     private let gold = Color(hex: "#B8860B")
 
@@ -20,6 +21,7 @@ struct JourneyView: View {
                 case .season: seasonTab
                 case .album: albumTab
                 case .puzzles: puzzleTab
+                case .retry: retryTab
                 }
             }
             .padding(.horizontal, 22)
@@ -37,6 +39,7 @@ struct JourneyView: View {
         case .season: return 620
         case .album: return 610
         case .puzzles: return 720
+        case .retry: return snapshotRender ? 780 : 720
         }
     }
 
@@ -105,6 +108,15 @@ struct JourneyView: View {
                 Text(L(item.titleKey))
                     .font(.system(size: 11, weight: selected ? .semibold : .medium))
                     .fixedSize(horizontal: true, vertical: false)
+                if item == .retry, controller.retryFailedCount > 0 {
+                    Text("\(controller.retryFailedCount)")
+                        .font(.system(size: 8, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4)
+                        .frame(height: 13)
+                        .background(Capsule().fill(Palette.danger))
+                        .help(LF("retry.badge.help", controller.retryFailedCount))
+                }
             }
             .foregroundStyle(selected ? Palette.darkInk : Color.secondary)
             .padding(.horizontal, 9)
@@ -116,6 +128,12 @@ struct JourneyView: View {
         }
         .buttonStyle(.plain)
         .help(L(item.titleKey))
+    }
+
+    // MARK: 재도전
+
+    private var retryTab: some View {
+        RetryBoard(controller: controller)
     }
 
     // MARK: 주간 원정대
@@ -727,6 +745,10 @@ struct JourneyView: View {
         let solved = puzzles.filter {
             controller.puzzleResult(id: $0.id)?.outcome == .won
         }.count
+        let unresolved = puzzles.filter { puzzle in
+            guard let result = controller.puzzleResult(id: puzzle.id) else { return false }
+            return result.outcome != .won || result.stars < puzzle.goals.count
+        }.count
 
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
@@ -735,6 +757,11 @@ struct JourneyView: View {
                 Text("\(solved)/\(puzzles.count)")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.secondary)
+                if unresolved > 0 {
+                    Text(LF("retry.section.unresolved", unresolved))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Palette.danger)
+                }
                 Spacer(minLength: 0)
             }
 
@@ -760,6 +787,7 @@ struct JourneyView: View {
         let active = controller.isActivePuzzle(id: puzzle.id)
         let won = result?.outcome == .won
         let parMet = won && (result?.met.count ?? 0) > 1 && (result?.met[1] ?? false)
+        let badge = result?.badgeKind
 
         return Button {
             controller.startPuzzle(id: puzzle.id)
@@ -790,6 +818,13 @@ struct JourneyView: View {
                             .foregroundStyle(gold)
                             .help(L("puzzle.par.met"))
                     }
+                    if let badge, badge != .cleared {
+                        Image(systemName: badge == .failed
+                              ? "xmark.circle.fill" : "star.leadinghalf.filled")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(badge.color)
+                            .help(L(badge.titleKey))
+                    }
                     if active {
                         Text(L("weekly.inprogress"))
                             .font(.system(size: 9, weight: .semibold))
@@ -809,12 +844,18 @@ struct JourneyView: View {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(nsColor: .windowBackgroundColor).opacity(0.55))
                     .overlay(RoundedRectangle(cornerRadius: 8)
-                        .stroke(parMet ? gold.opacity(0.45) : Color.secondary.opacity(0.12),
+                        .stroke(puzzleStroke(parMet: parMet, badge: badge),
                                 lineWidth: 1))
             )
         }
         .buttonStyle(.plain)
-        .help(result == nil ? L("action.play") : L("action.practice"))
+        .help(result == nil ? L("action.play") : L("action.replay"))
+    }
+
+    private func puzzleStroke(parMet: Bool, badge: ChallengeBadgeKind?) -> Color {
+        if badge == .failed { return Palette.danger.opacity(0.38) }
+        if badge == .partial { return gold.opacity(0.42) }
+        return parMet ? gold.opacity(0.45) : Color.secondary.opacity(0.12)
     }
 
     // MARK: 공통 조각

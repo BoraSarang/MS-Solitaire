@@ -186,8 +186,8 @@
 "daily.today" = "Today";
 "daily.range.note" = "Pick any date from the 1st of last month through today.";
 "daily.calendar.title" = "Choose a date";
-"daily.calendar.summary" = "Won %d/5 · %d stars";
-"daily.calendar.dayHelp" = "%@ · won %d/5 · %d stars";
+"daily.calendar.summary" = "Won %d/5 · Failed %d · %d stars";
+"daily.calendar.dayHelp" = "%@ · won %d/5 · failed %d · %d stars";
 "daily.pass.none" = "Not played";
 "daily.pass.attempted" = "Tried";
 "daily.pass.partial" = "Won %d/5";
@@ -504,3 +504,73 @@
 "msg.puzzle.started" = "Puzzle started";
 "msg.album.complete" = "Album complete — +3 stars";
 "msg.album.suit" = "%@ suit complete — +1 star";
+
+/* v0.7.2 재도전·상태 가시성 */
+"challenge.status.failed" = "Failed";
+"challenge.status.partial" = "Partial";
+"challenge.status.cleared" = "Cleared";
+"challenge.status.inProgress" = "Playing";
+
+"event.label" = "Daily event";
+
+"daily.pass.failed" = "Failed";
+"daily.action.practiceAgain" = "Practice again";
+"daily.action.startHelp" = "Start the ranked challenge. You get one ranked attempt for this date.";
+"daily.practice.lockedHelp" = "The ranked result is already recorded. Practice replays the same deal without adding stars.";
+"daily.filter.failedOnly" = "Failed only";
+"daily.filter.failedOnly.help" = "Show only the games you tried but did not win.";
+"daily.filter.empty" = "No failed games on this date.";
+"daily.legend.win" = "Won";
+"daily.legend.loss" = "Failed";
+"daily.legend.none" = "Not played";
+"daily.legend.fill" = "Gold fill = all cleared · Red fill = all failed";
+
+"journey.tab.retry" = "Retry";
+
+"retry.title" = "Retry list";
+"retry.subtitle" = "Only the challenges you started but did not finish. Play again right here.";
+"retry.count" = "%d unresolved";
+"retry.open" = "Retry list";
+"retry.status.failed" = "Failed";
+"retry.status.partial" = "Partial";
+"retry.filter.all" = "All";
+"retry.filter.daily" = "Daily & events";
+"retry.filter.collections" = "Collections";
+"retry.filter.puzzles" = "Puzzles";
+"retry.filter.weekly" = "Weekly";
+"retry.filter.failed" = "Failed";
+"retry.filter.partial" = "Partial";
+"retry.group.ready" = "Ready to retry";
+"retry.group.todayPractice" = "Today · practice retry";
+"retry.group.pastPractice" = "Earlier dates · practice retry";
+"retry.group.expired" = "Expired";
+"retry.practice.note" = "Ranked result is locked";
+"retry.sort.note" = "Actionable first";
+"retry.badge.help" = "%d failed challenges";
+"retry.section.unresolved" = "%d unresolved";
+"retry.unresolved.badge" = "%d left";
+"retry.unresolved.help" = "Challenges you tried but did not finish";
+"retry.action.practice" = "Practice again";
+"retry.action.retry" = "Retry";
+"retry.action.weeklyRestart" = "Restart week";
+"retry.action.expired" = "Expired";
+"retry.locked.record" = "The ranked result is already recorded. Practice replays the same deal and does not add stars.";
+"retry.help.retry" = "Play again. A better result replaces the old one.";
+"retry.help.weekly" = "Restart this week's expedition from stage 1. Stage results are cleared.";
+"retry.expired.help" = "This date is outside the replay window.";
+"retry.empty" = "Nothing left to retry";
+"retry.empty.detail" = "Every challenge you started has been cleared.";
+"retry.confirm.active.title" = "Stop the current challenge?";
+"retry.confirm.active.body" = "Starting another challenge forfeits the one in progress. A ranked daily attempt is recorded as forfeited.";
+"retry.confirm.activeWeekly.body" = "Starting another challenge forfeits the one in progress. A ranked daily attempt is recorded as forfeited, and this week's expedition restarts from stage 1.";
+"retry.confirm.start" = "Forfeit and start";
+"retry.confirm.weekly.title" = "Restart this week?";
+"retry.confirm.weekly.body" = "Stage progress and results for this week will be cleared.";
+
+"daily.pass.failedCount" = "Failed %d";
+"daily.pass.partialFailed" = "Won %d · Failed %d";
+"retry.empty.filter" = "Nothing matches this filter";
+"retry.empty.filter.detail" = "Try another mode or switch to All.";
+
+"retry.context.daily" = "Daily";
+"retry.context.event" = "Event";
