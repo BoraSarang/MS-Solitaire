@@ -13,6 +13,8 @@ struct DailyView: View {
     /// 시작 날짜는 `controller.dailyLandingDay`가 정한다(명시한 날짜 → 결과 복귀 → 진행 중 도전 → 오늘).
     @State private var selectedDay: String
     @State private var showCalendar = false
+    /// 오늘 목록에서 실패한 게임만 남긴다.
+    @State private var failedOnly = false
 
     init(controller: GameController, initialDay: String? = nil) {
         _controller = ObservedObject(wrappedValue: controller)
@@ -39,10 +41,18 @@ struct DailyView: View {
                     Text(L("daily.attempts.note"))
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
+                    failedOnlyToggle
                 }
                 VStack(spacing: 8) {
-                    ForEach(GameKind.allCases, id: \.self) { kind in
+                    ForEach(visibleKinds, id: \.self) { kind in
                         gameRow(kind)
+                    }
+                    if visibleKinds.isEmpty {
+                        Text(L("daily.filter.empty"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.vertical, 10)
                     }
                 }
                 VStack(alignment: .leading, spacing: 3) {
@@ -127,6 +137,9 @@ struct DailyView: View {
                     passChip
                     twistChip
                 }
+
+                gameStatusBar
+                    .opacity(summary.status == .none ? 0 : 1)
             }
 
             Spacer(minLength: 4)
@@ -211,10 +224,13 @@ struct DailyView: View {
         switch summary.status {
         case .none:
             text = L("daily.pass.none"); color = .secondary
-        case .attempted:
-            text = L("daily.pass.attempted"); color = Palette.danger
+        case .failed:
+            text = LF("daily.pass.failedCount", summary.failed); color = Palette.danger
         case .partial:
-            text = LF("daily.pass.partial", summary.wins); color = gold
+            text = summary.failed > 0
+                ? LF("daily.pass.partialFailed", summary.wins, summary.failed)
+                : LF("daily.pass.partial", summary.wins)
+            color = gold
         case .cleared:
             text = L("daily.pass.cleared"); color = Color(hex: "#2E7D4F")
         }
@@ -224,6 +240,87 @@ struct DailyView: View {
             .padding(.horizontal, 7)
             .frame(height: 20)
             .background(Capsule().fill(color.opacity(0.11)))
+    }
+
+    /// 게임 5개를 막대로 요약한다. 오늘 어디가 성공·부분·실패인지 한눈에 보인다.
+    private var gameStatusBar: some View {
+        HStack(spacing: 3) {
+            ForEach(GameKind.allCases, id: \.self) { kind in
+                let result = controller.dailyState.dailyResult(day: day, kind: kind)
+                let active = controller.isActiveDaily(kind: kind, day: day)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(statusFill(result, active: active))
+                    .frame(width: 32, height: 5)
+                    .help(statusHelp(kind: kind, result: result))
+            }
+
+            let eventResult = controller.dailyState.eventResult(day: day)
+            Circle()
+                .fill(statusFill(eventResult,
+                                 active: controller.isActiveEvent(day: day)))
+                .frame(width: 6, height: 6)
+                .padding(.leading, 1)
+                .help(statusHelp(kind: nil, result: eventResult))
+        }
+    }
+
+    private func statusFill(_ result: DailyResult?, active: Bool) -> Color {
+        if active { return Palette.chromeLine }
+        guard let result else { return Color.secondary.opacity(0.16) }
+        switch result.outcome {
+        case .won:
+            return result.fullyMet ? Color(hex: "#2E7D4F") : gold
+        case .lost:
+            return Palette.danger
+        case .abandoned:
+            return Color.secondary.opacity(0.45)
+        }
+    }
+
+    private func statusHelp(kind: GameKind?, result: DailyResult?) -> String {
+        let name = kind.map { L($0.titleKey) } ?? L("event.label")
+        guard let result else { return "\(name) · \(L("daily.result.none"))" }
+        return "\(name) · \(L(outcomeKey(result.outcome)))"
+    }
+
+    private func outcomeKey(_ outcome: DailyOutcome) -> String {
+        switch outcome {
+        case .won: return "daily.result.won"
+        case .lost: return "daily.result.lost"
+        case .abandoned: return "daily.result.abandoned"
+        }
+    }
+
+    private var visibleKinds: [GameKind] {
+        guard failedOnly else { return GameKind.allCases }
+        return GameKind.allCases.filter {
+            guard let result = controller.dailyState.dailyResult(day: day, kind: $0) else {
+                return false
+            }
+            return result.outcome != .won
+        }
+    }
+
+    private var failedOnlyToggle: some View {
+        Button {
+            failedOnly.toggle()
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: failedOnly
+                      ? "line.3.horizontal.decrease.circle.fill"
+                      : "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 9, weight: .semibold))
+                Text(L("daily.filter.failedOnly"))
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(failedOnly ? Palette.danger : Color.secondary)
+            .padding(.horizontal, 7)
+            .frame(height: 18)
+            .background(Capsule().fill((failedOnly ? Palette.danger : Color.secondary)
+                .opacity(0.10)))
+        }
+        .buttonStyle(.plain)
+        .help(L("daily.filter.failedOnly.help"))
     }
 
     // MARK: 오늘의 이벤트
@@ -470,10 +567,13 @@ struct DailyView: View {
                     }
                     stars(result?.stars ?? 0)
                 }
-                playButton(title: result == nil ? L("action.play") : L("action.practice"),
+                playButton(title: result == nil ? L("action.play")
+                                                : L("daily.action.practiceAgain"),
                            tint: Palette.chromeLine, ink: Palette.darkInk) {
                     controller.startDaily(kind: kind, day: day)
                 }
+                .help(result == nil ? L("daily.action.startHelp")
+                                    : L("daily.practice.lockedHelp"))
             }
             .frame(width: 148, alignment: .trailing)
         }
@@ -489,6 +589,14 @@ struct DailyView: View {
                                 lineWidth: active ? 1.5 : 1)
                 )
         )
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 1.5)
+                .fill(statusFill(result, active: active))
+                .frame(width: 3)
+                .padding(.vertical, 9)
+                .padding(.leading, 2)
+                .opacity(result == nil && !active ? 0 : 1)
+        }
     }
 
     // MARK: 조각
@@ -594,6 +702,8 @@ struct DailyView: View {
 
     private func dayColor(_ result: DailyResult?) -> Color {
         guard let result else { return Color.secondary.opacity(0.10) }
+        if result.outcome == .abandoned { return Color.secondary.opacity(0.45) }
+        if result.outcome != .won { return Palette.danger.opacity(0.78) }
         switch result.stars {
         case 3: return gold
         case 2: return gold.opacity(0.62)
@@ -684,18 +794,25 @@ struct DailyCalendarView: View {
 
             Divider()
 
-            HStack(spacing: 10) {
-                legendDot(color: gold, label: L("daily.pass.cleared"))
-                legendDot(color: gold.opacity(0.5), label: L("daily.pass.partial.legend"))
-                legendDot(color: Color.secondary.opacity(0.4),
-                          label: L("daily.pass.attempted"))
-                Spacer(minLength: 2)
-                Text(LF("daily.calendar.summary",
-                        controller.dailySummary(on: selectedDay).wins,
-                        controller.dailySummary(on: selectedDay).stars))
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
+            let summary = controller.dailySummary(on: selectedDay)
+            VStack(spacing: 5) {
+                HStack(spacing: 10) {
+                    legendDot(color: gold, label: L("daily.legend.win"))
+                    legendDot(color: Palette.danger, label: L("daily.legend.loss"))
+                    legendDot(color: Color.secondary.opacity(0.35),
+                              label: L("daily.legend.none"))
+                    Spacer(minLength: 2)
+                }
+                HStack(spacing: 6) {
+                    Text(L("daily.legend.fill"))
+                    Spacer(minLength: 2)
+                    Text(LF("daily.calendar.summary", summary.wins,
+                            summary.failed, summary.stars))
+                        .monospacedDigit()
+                }
             }
+            .font(.system(size: 8))
+            .foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(width: 326)
@@ -728,21 +845,18 @@ struct DailyCalendarView: View {
             selectedDay = day
             isPresented = false
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 Text("\(DailyClock.dayOfMonth(day))")
                     .font(.system(size: 11,
                                   weight: today || selected ? .bold : .regular,
                                   design: .rounded))
                     .foregroundStyle(textColor(enabled: enabled, selected: selected))
-                Circle()
-                    .fill(statusColor(summary.status, enabled: enabled))
-                    .frame(width: 4, height: 4)
-                    .opacity(summary.status == .none ? 0 : 1)
+                dayPips(day: day, enabled: enabled, summary: summary)
             }
-            .frame(maxWidth: .infinity, minHeight: 32)
+            .frame(maxWidth: .infinity, minHeight: 34)
             .background(
                 RoundedRectangle(cornerRadius: 6)
-                    .fill(selected ? Palette.chromeLine.opacity(0.85) : Color.clear)
+                    .fill(dayBackground(summary, selected: selected, enabled: enabled))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
@@ -756,19 +870,64 @@ struct DailyCalendarView: View {
         .help(helpText(day, summary: summary, enabled: enabled))
     }
 
+    /// 게임 5개의 결과를 점 5개로 보여 준다. 금색=승리, 빨강=실패, 회색=미도전.
+    private func dayPips(day: String, enabled: Bool,
+                         summary: DailyDaySummary) -> some View {
+        HStack(spacing: 2) {
+            ForEach(GameKind.allCases, id: \.self) { kind in
+                let result = controller.dailyState.dailyResult(day: day, kind: kind)
+                Circle()
+                    .fill(pipColor(result))
+                    .frame(width: 3, height: 3)
+                    .help(pipHelp(kind: kind, result: result))
+            }
+            if summary.eventPlayed {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 5, weight: .bold))
+                    .foregroundStyle(summary.eventWon ? gold : Palette.danger)
+                    .help(L("event.label"))
+            }
+        }
+        .opacity(enabled ? 1 : 0)
+    }
+
+    private func pipColor(_ result: DailyResult?) -> Color {
+        guard let result else { return Color.secondary.opacity(0.18) }
+        switch result.outcome {
+        case .won: return result.fullyMet ? gold : gold.opacity(0.48)
+        case .lost: return Palette.danger
+        case .abandoned: return Color.secondary.opacity(0.55)
+        }
+    }
+
+    private func pipHelp(kind: GameKind, result: DailyResult?) -> String {
+        guard let result else { return "\(L(kind.titleKey)) · \(L("daily.result.none"))" }
+        let key: String
+        switch result.outcome {
+        case .won: key = "daily.result.won"
+        case .lost: key = "daily.result.lost"
+        case .abandoned: key = "daily.result.abandoned"
+        }
+        return "\(L(kind.titleKey)) · \(L(key)) · \(result.stars)/3"
+    }
+
+    /// 완료한 날은 금색, 전부 실패한 날은 옅은 빨강으로 칠한다.
+    private func dayBackground(_ summary: DailyDaySummary, selected: Bool,
+                               enabled: Bool) -> Color {
+        if selected { return Palette.chromeLine.opacity(0.85) }
+        guard enabled else { return .clear }
+        if summary.status == .cleared { return gold.opacity(0.16) }
+        if summary.played == GameKind.allCases.count,
+           summary.failed == summary.played {
+            return Palette.danger.opacity(0.11)
+        }
+        if summary.status == .failed { return Palette.danger.opacity(0.07) }
+        return .clear
+    }
+
     private func textColor(enabled: Bool, selected: Bool) -> Color {
         if selected { return Palette.darkInk }
         return enabled ? .primary : Color.secondary.opacity(0.32)
-    }
-
-    private func statusColor(_ status: DailyDayStatus, enabled: Bool) -> Color {
-        guard enabled else { return Color.secondary.opacity(0.15) }
-        switch status {
-        case .none: return .clear
-        case .attempted: return Color.secondary.opacity(0.42)
-        case .partial: return gold.opacity(0.55)
-        case .cleared: return gold
-        }
     }
 
     private func legendDot(color: Color, label: String) -> some View {
@@ -784,6 +943,6 @@ struct DailyCalendarView: View {
                           enabled: Bool) -> String {
         guard enabled else { return L("daily.pass.locked") }
         return LF("daily.calendar.dayHelp", DailyClock.display(day: day),
-                  summary.wins, summary.stars)
+                  summary.wins, summary.failed, summary.stars)
     }
 }

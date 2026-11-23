@@ -371,8 +371,8 @@ struct DailyResult: Codable, Equatable, Sendable {
 enum DailyDayStatus: String, Sendable {
     /// 아무 기록 없음.
     case none
-    /// 도전했지만 이긴 판이 없음.
-    case attempted
+    /// 도전했지만 이긴 판이 없음(실패·기권).
+    case failed
     /// 일부 게임만 이김.
     case partial
     /// 다섯 게임을 모두 이김.
@@ -385,16 +385,21 @@ struct DailyDaySummary: Equatable, Sendable {
     let played: Int
     /// 이긴 게임 수(0…5).
     let wins: Int
+    /// 이기지 못한 게임 수(실패 + 기권).
+    let failed: Int
+    /// 그중 기권한 게임 수.
+    let abandoned: Int
     /// 게임 + 이벤트에서 얻은 별.
     let stars: Int
     let eventPlayed: Bool
     let eventWon: Bool
+    let eventFailed: Bool
 
     var status: DailyDayStatus {
         if played == 0 && !eventPlayed { return .none }
         if wins == GameKind.allCases.count { return .cleared }
-        if wins > 0 { return .partial }
-        return .attempted
+        if wins > 0 || eventWon { return .partial }
+        return .failed
     }
 
     var passed: Bool { wins > 0 || eventWon }
@@ -495,9 +500,12 @@ struct DailyState: Codable, Equatable, Sendable {
             day: day,
             played: results.count,
             wins: results.filter { $0.outcome == .won }.count,
+            failed: results.filter { $0.outcome != .won }.count,
+            abandoned: results.filter { $0.outcome == .abandoned }.count,
             stars: dailyStars(on: day),
             eventPlayed: event != nil,
-            eventWon: event?.outcome == .won)
+            eventWon: event?.outcome == .won,
+            eventFailed: event != nil && event?.outcome != .won)
     }
 
     var totalStars: Int {

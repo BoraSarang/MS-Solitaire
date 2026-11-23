@@ -186,8 +186,8 @@
 "daily.today" = "오늘";
 "daily.range.note" = "지난달 1일부터 오늘까지 날짜를 골라 플레이할 수 있습니다.";
 "daily.calendar.title" = "날짜 선택";
-"daily.calendar.summary" = "승리 %d/5 · 별 %d";
-"daily.calendar.dayHelp" = "%@ · 승리 %d/5 · 별 %d";
+"daily.calendar.summary" = "승리 %d/5 · 실패 %d · 별 %d";
+"daily.calendar.dayHelp" = "%@ · 승리 %d/5 · 실패 %d · 별 %d";
 "daily.pass.none" = "미도전";
 "daily.pass.attempted" = "도전함";
 "daily.pass.partial" = "승리 %d/5";
@@ -504,3 +504,73 @@
 "msg.puzzle.started" = "퍼즐을 시작합니다";
 "msg.album.complete" = "앨범 완성 — 별 +3";
 "msg.album.suit" = "%@ 무늬 완성 — 별 +1";
+
+/* v0.7.2 재도전·상태 가시성 */
+"challenge.status.failed" = "실패";
+"challenge.status.partial" = "부분 달성";
+"challenge.status.cleared" = "완료";
+"challenge.status.inProgress" = "진행 중";
+
+"event.label" = "오늘의 이벤트";
+
+"daily.pass.failed" = "실패";
+"daily.action.practiceAgain" = "연습으로 다시";
+"daily.action.startHelp" = "순위전을 시작합니다. 이 날짜의 순위전은 한 번만 기록됩니다.";
+"daily.practice.lockedHelp" = "순위전 기록은 이미 확정되었습니다. 연습은 같은 판을 다시 풀 뿐 별은 늘지 않습니다.";
+"daily.filter.failedOnly" = "실패만";
+"daily.filter.failedOnly.help" = "도전했지만 이기지 못한 게임만 보여 줍니다.";
+"daily.filter.empty" = "이 날짜에 실패한 게임이 없습니다.";
+"daily.legend.win" = "성공";
+"daily.legend.loss" = "실패";
+"daily.legend.none" = "미도전";
+"daily.legend.fill" = "금색 배경=전부 완료 · 빨간 배경=전부 실패";
+
+"journey.tab.retry" = "재도전";
+
+"retry.title" = "재도전 목록";
+"retry.subtitle" = "도전했지만 해결하지 못한 항목만 모았습니다. 여기서 바로 다시 시작하세요.";
+"retry.count" = "미해결 %d";
+"retry.open" = "재도전 목록";
+"retry.status.failed" = "실패";
+"retry.status.partial" = "부분 달성";
+"retry.filter.all" = "전체";
+"retry.filter.daily" = "일일·이벤트";
+"retry.filter.collections" = "컬렉션";
+"retry.filter.puzzles" = "퍼즐";
+"retry.filter.weekly" = "주간";
+"retry.filter.failed" = "실패";
+"retry.filter.partial" = "부분 달성";
+"retry.group.ready" = "바로 재도전";
+"retry.group.todayPractice" = "오늘 · 연습 재도전";
+"retry.group.pastPractice" = "지난 날짜 · 연습 재도전";
+"retry.group.expired" = "기간 만료";
+"retry.practice.note" = "순위전 기록은 확정됨";
+"retry.sort.note" = "실행 가능한 항목 먼저";
+"retry.badge.help" = "실패한 도전 %d개";
+"retry.section.unresolved" = "미해결 %d";
+"retry.unresolved.badge" = "미해결 %d";
+"retry.unresolved.help" = "도전했지만 해결하지 못한 항목";
+"retry.action.practice" = "연습으로 다시";
+"retry.action.retry" = "다시 도전";
+"retry.action.weeklyRestart" = "원정대 다시 시작";
+"retry.action.expired" = "기간 만료";
+"retry.locked.record" = "순위전 기록은 이미 확정되었습니다. 연습은 같은 판을 다시 풀 뿐 별은 늘지 않습니다.";
+"retry.help.retry" = "다시 도전합니다. 더 좋은 결과가 기존 기록을 대체합니다.";
+"retry.help.weekly" = "이번 주 원정대를 1단계부터 다시 시작합니다. 단계 결과가 초기화됩니다.";
+"retry.expired.help" = "재도전 가능 기간이 지난 날짜입니다.";
+"retry.empty" = "재도전할 항목이 없습니다";
+"retry.empty.detail" = "시작한 도전은 모두 해결했습니다.";
+"retry.confirm.active.title" = "진행 중인 도전을 멈출까요?";
+"retry.confirm.active.body" = "다른 도전을 시작하면 진행 중인 도전은 포기됩니다. 일일 순위전은 기권으로 기록됩니다.";
+"retry.confirm.activeWeekly.body" = "다른 도전을 시작하면 진행 중인 도전은 포기되고, 일일 순위전은 기권으로 기록됩니다. 이번 주 원정대도 1단계부터 다시 시작합니다.";
+"retry.confirm.start" = "포기하고 시작";
+"retry.confirm.weekly.title" = "이번 주 원정대를 다시 시작할까요?";
+"retry.confirm.weekly.body" = "이번 주 단계 진행과 결과가 초기화됩니다.";
+
+"daily.pass.failedCount" = "실패 %d";
+"daily.pass.partialFailed" = "승리 %d · 실패 %d";
+"retry.empty.filter" = "이 필터에 해당하는 항목이 없습니다";
+"retry.empty.filter.detail" = "다른 모드를 고르거나 전체를 선택해 보세요.";
+
+"retry.context.daily" = "일일 도전";
+"retry.context.event" = "이벤트";

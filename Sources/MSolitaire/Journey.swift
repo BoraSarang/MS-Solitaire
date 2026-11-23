@@ -556,6 +556,7 @@ enum JourneyTab: String, CaseIterable, Identifiable, Sendable {
     case season
     case album
     case puzzles
+    case retry
 
     var id: String { rawValue }
     var titleKey: String { "journey.tab.\(rawValue)" }
@@ -566,6 +567,7 @@ enum JourneyTab: String, CaseIterable, Identifiable, Sendable {
         case .season: return "calendar.badge.clock"
         case .album: return "rectangle.stack.fill"
         case .puzzles: return "puzzlepiece.extension"
+        case .retry: return "arrow.clockwise.circle"
         }
     }
 }

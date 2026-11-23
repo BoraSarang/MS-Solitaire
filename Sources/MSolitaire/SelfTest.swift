@@ -103,16 +103,30 @@ enum SelfTest {
             let day = DailyClock.offset(today, by: -offset)
             for (position, kind) in GameKind.allCases.enumerated() {
                 let stars = (offset + position) % 4
+                let outcome: DailyOutcome
+                if offset == 0 && position == 4 {
+                    outcome = .lost
+                } else if offset == 1 && position >= 3 {
+                    outcome = .lost
+                } else if offset == 2 && position == 2 {
+                    outcome = .abandoned
+                } else {
+                    outcome = .won
+                }
+                let met = (0..<3).map { $0 < (outcome == .won ? stars : 0) }
                 daily.recordDaily(day: day, kind: kind,
-                                  result: DailyResult(outcome: .won, score: 900,
-                                                      time: 200, moves: 40,
-                                                      met: (0..<3).map { $0 < stars }))
+                                  result: DailyResult(outcome: outcome, score: 900,
+                                                      time: 200, moves: 40, met: met))
             }
             let eventStars = (offset + 2) % 4
+            let eventOutcome: DailyOutcome = offset == 3 ? .lost : .won
             daily.recordEvent(day: day,
-                              result: DailyResult(outcome: .won, score: 1_200,
+                              result: DailyResult(outcome: eventOutcome, score: 1_200,
                                                   time: 180, moves: 35,
-                                                  met: (0..<3).map { $0 < eventStars }))
+                                                  met: (0..<3).map {
+                                                      $0 < (eventOutcome == .won
+                                                            ? eventStars : 0)
+                                                  }))
             // v0.5 보물·변형 표본: 오늘은 클론다이크 보물 완성, 어제는 스파이더.
             if offset < 3 {
                 let treasureKind = offset == 0 ? GameKind.spider : GameKind.freeCell
@@ -168,7 +182,7 @@ enum SelfTest {
                 .frame(width: 340))
         emit("starclub-ko", StarClubView(controller: controller))
 
-        // 컬렉션 진행 데이터(게임별 3판, 혼합 2판).
+        // 컬렉션 진행 데이터(게임별 3판, 혼합 2판) + 미해결 표본.
         var collections = CollectionState()
         for (position, collection) in CollectionCatalog.gameCollections.enumerated() {
             for index in 0..<3 {
@@ -178,6 +192,17 @@ enum SelfTest {
                                                        time: 180, moves: 45,
                                                        met: (0..<3).map { $0 < stars }))
             }
+            if position == 0 {
+                collections.record(challengeID: collection.challenges[3].id,
+                                   result: DailyResult(outcome: .lost, score: 120,
+                                                       time: 240, moves: 70,
+                                                       met: [false, false, false]))
+            } else if position == 1 {
+                collections.record(challengeID: collection.challenges[3].id,
+                                   result: DailyResult(outcome: .won, score: 810,
+                                                       time: 260, moves: 66,
+                                                       met: [true, false, false]))
+            }
         }
         for (position, collection) in CollectionCatalog.mixedCollections.prefix(3).enumerated() {
             for index in 0..<2 {
@@ -186,6 +211,12 @@ enum SelfTest {
                                    result: DailyResult(outcome: .won, score: 750,
                                                        time: 210, moves: 52,
                                                        met: (0..<3).map { $0 < stars }))
+            }
+            if position == 0 {
+                collections.record(challengeID: collection.challenges[2].id,
+                                   result: DailyResult(outcome: .lost, score: 90,
+                                                       time: 200, moves: 60,
+                                                       met: [false, false, false]))
             }
         }
         controller.restoreProgress(stats: stats, daily: daily,
@@ -234,15 +265,38 @@ enum SelfTest {
         puzzles.record(puzzleID: "puzzle.freeCell#0",
                        result: DailyResult(outcome: .won, score: 500, time: 240,
                                            moves: 96, met: [true, false, true]))
+        puzzles.record(puzzleID: "puzzle.spider#0",
+                       result: DailyResult(outcome: .lost, score: 210, time: 300,
+                                           moves: 120, met: [false, false, false]))
         controller.restoreProgress(stats: stats, daily: daily,
                                    collections: collections, achievements: achievements,
                                    weekly: weekly, season: season,
                                    album: album, puzzles: puzzles)
-        for tab in JourneyTab.allCases {
+        for tab in JourneyTab.allCases where tab != .retry {
             emit("journey-\(tab.rawValue)-ko",
                  JourneyView(controller: controller, tab: .constant(tab)))
         }
+
+        // 재도전 표본: 이번 주 원정대를 실패 상태로 만들고 목록을 그린다.
+        _ = weekly.record(weekStart: weekStart, stage: 2,
+                          result: DailyResult(outcome: .lost, score: 300,
+                                              time: 320, moves: 90,
+                                              met: [true, false, false]))
+        _ = weekly.record(weekStart: weekStart, stage: 2,
+                          result: DailyResult(outcome: .lost, score: 240,
+                                              time: 340, moves: 96,
+                                              met: [true, false, false]))
+        controller.restoreProgress(stats: stats, daily: daily,
+                                   collections: collections, achievements: achievements,
+                                   weekly: weekly, season: season,
+                                   album: album, puzzles: puzzles)
+        emit("journey-retry-ko",
+             JourneyView(controller: controller, tab: .constant(.retry))
+                .environment(\.snapshotRender, true))
         controller.settings.language = .en
+        emit("journey-retry-en",
+             JourneyView(controller: controller, tab: .constant(.retry))
+                .environment(\.snapshotRender, true))
         emit("journey-weekly-en",
              JourneyView(controller: controller, tab: .constant(.weekly)))
         controller.settings.language = .ko
@@ -394,6 +448,7 @@ enum SelfTest {
         checkDailyWin()
         checkDailyCalendar()
         checkDailyExtras()
+        checkRetry()
         checkCollections()
         checkCollectionFlow()
         checkCollectionPersistence()
@@ -1245,7 +1300,8 @@ enum SelfTest {
         state.recordDaily(day: lost, kind: .spider,
                           result: DailyResult(outcome: .lost, score: 10,
                                               time: 20, moves: 8, met: met))
-        expect(state.summary(on: lost).status == .attempted, "도전함 상태")
+        expect(state.summary(on: lost).status == .failed, "실패 상태")
+        expect(state.summary(on: lost).failed == 1, "실패 집계")
         expect(!state.summary(on: lost).passed, "패배는 패스 아님")
 
         controller.startDaily(kind: .klondike, day: DailyClock.offset(today, by: 1))
@@ -1586,6 +1642,163 @@ enum SelfTest {
                "다시 시작해도 같은 컬렉션 도전")
         expect(controller.game.seed == challengeSeed, "컬렉션 도전 시드 유지")
         controller.newGame(kind: .klondike)
+    }
+
+    // MARK: v0.7.2 재도전
+
+    private static func checkRetry() {
+        let today = "2026-05-20"
+        let yesterday = "2026-05-19"
+        let expiredDay = "2026-03-31"
+        let windowStart = "2026-04-01"
+
+        func result(_ outcome: DailyOutcome,
+                    _ met: [Bool] = [false, false, false]) -> DailyResult {
+            DailyResult(outcome: outcome, score: 100, time: 60, moves: 20, met: met)
+        }
+
+        var daily = DailyState()
+        daily.recordDaily(day: today, kind: .klondike, result: result(.lost))
+        daily.recordDaily(day: today, kind: .spider,
+                          result: result(.won, [true, false, false]))
+        daily.recordDaily(day: today, kind: .freeCell,
+                          result: result(.won, [true, true, true]))
+        daily.recordDaily(day: yesterday, kind: .pyramid, result: result(.lost))
+        daily.recordDaily(day: expiredDay, kind: .triPeaks, result: result(.lost))
+        daily.recordEvent(day: today, result: result(.lost))
+
+        var collections = CollectionState()
+        collections.record(challengeID: "game.klondike#0", result: result(.lost))
+        collections.record(challengeID: "game.klondike#1",
+                           result: result(.won, [true, true, false]))
+        collections.record(challengeID: "game.klondike#2",
+                           result: result(.won, [true, true, true]))
+
+        var puzzles = PuzzleState()
+        puzzles.record(puzzleID: "puzzle.klondike#0", result: result(.lost))
+        puzzles.record(puzzleID: "puzzle.klondike#1",
+                       result: result(.won, [true, false, true]))
+
+        var weekly = WeeklyState()
+        let weekStart = WeekClock.start(day: today)
+        _ = weekly.record(weekStart: weekStart, stage: 0, result: result(.lost))
+        _ = weekly.record(weekStart: weekStart, stage: 0, result: result(.lost))
+        expect(weekly.run(weekStart: weekStart)?.failed == true, "주간 실패 상태")
+
+        let items = RetryCatalog.items(daily: daily, collections: collections,
+                                       puzzles: puzzles,
+                                       weeklyRun: weekly.run(weekStart: weekStart),
+                                       weekStart: weekStart, today: today,
+                                       windowStart: windowStart)
+
+        expect(items.count == 10, "재도전 항목 10개", "\(items.count)")
+        expect(items.filter { $0.status == .failed && !$0.expired }.count == 6,
+               "실패 6개")
+        expect(items.filter { $0.status == .partial && !$0.expired }.count == 3,
+               "부분 3개")
+        expect(items.filter { $0.expired }.count == 1, "만료 1개")
+
+        let todayDaily = items.first {
+            $0.mode == .daily && $0.day == today && $0.kind == .klondike
+        }
+        expect(todayDaily?.group == .todayPractice, "오늘 실패는 오늘 연습")
+        expect(todayDaily?.action == .practice, "일일은 연습 재도전")
+        expect(todayDaily?.expired == false, "오늘은 만료 아님")
+
+        let past = items.first { $0.mode == .daily && $0.day == yesterday }
+        expect(past?.group == .pastPractice, "지난 실패는 지난 날짜 연습")
+
+        let expired = items.first { $0.expired }
+        expect(expired?.day == expiredDay, "만료 날짜")
+        expect(expired?.action == .expired, "만료는 실행 불가")
+        expect(expired?.group == .expired, "만료 묶음")
+
+        expect(!items.contains {
+            $0.mode == .daily && $0.day == today && $0.kind == .freeCell
+        }, "전부 달성한 일일은 제외")
+        expect(!items.contains {
+            $0.mode == .daily && $0.day == today && $0.kind == .triPeaks
+        }, "시작 안 한 도전은 제외")
+
+        let collection = items.first {
+            $0.mode == .collection && $0.challengeID == "game.klondike#0"
+        }
+        expect(collection?.action == .retry, "컬렉션은 기록 갱신 재도전")
+        expect(collection?.group == .ready, "컬렉션은 바로 재도전")
+
+        let puzzle = items.first { $0.mode == .puzzle }
+        expect(puzzle?.action == .retry, "퍼즐은 기록 갱신 재도전")
+
+        let weeklyItem = items.first { $0.mode == .weekly }
+        expect(weeklyItem?.action == .weeklyRestart, "주간은 원정대 재시작")
+        expect(weeklyItem?.status == .failed, "주간은 실패")
+
+        expect(items.first?.group == .ready, "실행 가능한 항목이 먼저")
+
+        var summaryState = DailyState()
+        summaryState.recordEvent(day: today, result: result(.won, [true, true, true]))
+        expect(summaryState.summary(on: today).status == .partial,
+               "이벤트만 이기면 부분")
+        summaryState.recordDaily(day: today, kind: .klondike,
+                                 result: result(.abandoned))
+        let summary = summaryState.summary(on: today)
+        expect(summary.status == .partial, "기권+이벤트 승리는 부분")
+        expect(summary.failed == 1 && summary.abandoned == 1, "기권 집계")
+
+        var allLost = DailyState()
+        for kind in GameKind.allCases {
+            allLost.recordDaily(day: today, kind: kind, result: result(.lost))
+        }
+        expect(allLost.summary(on: today).status == .failed, "전부 실패 상태")
+        expect(allLost.summary(on: today).failed == 5, "전부 실패 집계")
+
+        // 컨트롤러: 재도전은 연습으로 시작하고 기존 기록을 바꾸지 않는다.
+        let realToday = DailyClock.todayKey()
+        let practiceController = GameController()
+        var liveDaily = DailyState()
+        liveDaily.recordDaily(day: realToday, kind: .klondike,
+                              result: result(.lost))
+        practiceController.restoreProgress(stats: Stats(), daily: liveDaily,
+                                           achievements: AchievementState())
+        let practiceItem = practiceController.retryItems.first {
+            $0.mode == .daily && $0.day == realToday && $0.kind == .klondike
+        }
+        expect(practiceItem != nil, "컨트롤러 재도전 항목")
+        if let practiceItem {
+            practiceController.performRetry(practiceItem)
+            expect(practiceController.activeChallenge?.mode == .daily,
+                   "재도전은 일일 시작")
+            expect(practiceController.activeChallenge?.ranked == false,
+                   "재도전은 연습")
+            expect(practiceController.dailyState
+                    .dailyResult(day: realToday, kind: .klondike)?.outcome == .lost,
+                   "연습은 기록을 바꾸지 않음")
+        }
+
+        // 순위전 진행 중 다른 도전을 시작하면 기권으로 남는다.
+        let guardController = GameController()
+        guardController.restoreProgress(stats: Stats(), daily: DailyState(),
+                                        collections: collections,
+                                        achievements: AchievementState())
+        // 앞선 검사에서 저장된 진행 중 도전을 버리고 깨끗한 상태로 시작한다.
+        guardController.newGame(kind: .klondike)
+        guardController.startDaily(kind: .klondike, day: realToday)
+        expect(guardController.activeChallenge?.ranked == true, "새 일일은 순위전")
+        if let collectionItem = guardController.retryItems.first(where: {
+            $0.mode == .collection
+        }) {
+            guardController.performRetry(collectionItem)
+            expect(guardController.activeChallenge?.mode == .collection,
+                   "컬렉션 재도전 시작")
+            expect(guardController.dailyState
+                    .dailyResult(day: realToday, kind: .klondike)?.outcome == .abandoned,
+                   "순위전은 기권 기록")
+        }
+
+        // 뒤 검사가 깨끗한 저장 상태에서 시작하도록 되돌린다.
+        guardController.newGame(kind: .klondike)
+        guardController.restoreProgress(stats: Stats(), daily: DailyState(),
+                                        achievements: AchievementState())
     }
 
     // MARK: v0.4 컬렉션
