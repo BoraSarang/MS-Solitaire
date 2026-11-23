@@ -8,6 +8,53 @@ enum CardFonts {
     static let court = Font.system(size: 30, weight: .bold)
 }
 
+// MARK: - 곡선을 미리 잘게 펴기
+//
+// Canvas는 경로를 그릴 때 곡선을 화면 배율에 맞춰 내부에서 다시 폴리라인으로
+// 편다. 이때 가장자리의 안티에일리어싱과 내부 삼각형의 편차가 남으면, 곡선을
+// 따라 **가장자리 안쪽으로 1~4px짜리 흰 틈**이 생긴다. 참고 PNG(ImageRenderer)와
+// 창을 크게 띄운 표본에서는 재현되지 않고 실제 창에서만, 그것도 위치(서브픽셀
+// 위상)에 따라 나타났다. 원인은 그리기 단계이므로, 곡선을 단위(0~1) 공간에서
+// 미리 촘촘한 폴리라인으로 펴 두면 렌더러가 편차를 만들 여지가 사라진다.
+// (20pt 핍 기준 남는 오차는 0.01px 수준이다.)
+
+private let curveSegments = 16
+private let circleSegments = 40
+
+private func lerp(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+    CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+}
+
+private func addQuadLines(_ path: inout Path, from p0: CGPoint, control c: CGPoint,
+                          to p1: CGPoint, segments: Int = curveSegments) {
+    for i in 1...segments {
+        let t = CGFloat(i) / CGFloat(segments)
+        path.addLine(to: lerp(lerp(p0, c, t), lerp(c, p1, t), t))
+    }
+}
+
+private func addCubicLines(_ path: inout Path, from p0: CGPoint, control1 c1: CGPoint,
+                           control2 c2: CGPoint, to p1: CGPoint,
+                           segments: Int = curveSegments) {
+    for i in 1...segments {
+        let t = CGFloat(i) / CGFloat(segments)
+        let a = lerp(p0, c1, t), b = lerp(c1, c2, t), c = lerp(c2, p1, t)
+        path.addLine(to: lerp(lerp(a, b, t), lerp(b, c, t), t))
+    }
+}
+
+/// 원도 곡선 대신 다각형으로 만든다. 원호 렌더링에 남는 틈을 피한다.
+private func polygonCircle(cx: CGFloat, cy: CGFloat, r: CGFloat) -> Path {
+    var path = Path()
+    for i in 0..<circleSegments {
+        let angle = CGFloat(i) / CGFloat(circleSegments) * 2 * .pi
+        let point = CGPoint(x: cx + r * cos(angle), y: cy + r * sin(angle))
+        if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+    }
+    path.closeSubpath()
+    return path
+}
+
 func smoothClosedPath(_ points: [CGPoint]) -> Path {
     var path = Path()
     let n = points.count
@@ -15,11 +62,12 @@ func smoothClosedPath(_ points: [CGPoint]) -> Path {
     func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint {
         CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
     }
-    path.move(to: mid(points[n - 1], points[0]))
+    var current = mid(points[n - 1], points[0])
+    path.move(to: current)
     for i in 0..<n {
-        let control = points[i]
         let end = mid(points[i], points[(i + 1) % n])
-        path.addQuadCurve(to: end, control: control)
+        addQuadLines(&path, from: current, control: points[i], to: end)
+        current = end
     }
     path.closeSubpath()
     return path
@@ -34,10 +82,7 @@ func smoothClosedPath(_ points: [CGPoint]) -> Path {
 enum SuitArt {
     static let paths: [Suit: Path] = {
         var map: [Suit: Path] = [:]
-        map[.diamonds] = smoothClosedPath([
-            CGPoint(x: 0, y: -0.5), CGPoint(x: 0.5, y: 0),
-            CGPoint(x: 0, y: 0.5), CGPoint(x: -0.5, y: 0),
-        ])
+        map[.diamonds] = diamondPath()
         map[.hearts] = smoothClosedPath([
             CGPoint(x: 0, y: 0.45),
             CGPoint(x: -0.50, y: 0.00), CGPoint(x: -0.45, y: -0.30),
@@ -50,21 +95,36 @@ enum SuitArt {
         return map
     }()
 
+    /// 마름모(♦). 꼭짓점 4개를 곡선으로 이으면 원과 구분되지 않아(면적비 0.73),
+    /// 꼭짓점은 뾰족하게 두고 변만 살짝 볼록하게 휜다. 면적비 ≈0.55.
+    static func diamondPath() -> Path {
+        let top = CGPoint(x: 0, y: -0.5), right = CGPoint(x: 0.5, y: 0)
+        let bottom = CGPoint(x: 0, y: 0.5), left = CGPoint(x: -0.5, y: 0)
+        var path = Path()
+        path.move(to: top)
+        addQuadLines(&path, from: top, control: CGPoint(x: 0.18, y: -0.18), to: right)
+        addQuadLines(&path, from: right, control: CGPoint(x: 0.18, y: 0.18), to: bottom)
+        addQuadLines(&path, from: bottom, control: CGPoint(x: -0.18, y: 0.18), to: left)
+        addQuadLines(&path, from: left, control: CGPoint(x: -0.18, y: -0.18), to: top)
+        path.closeSubpath()
+        return path
+    }
+
     private static func spadeHead() -> Path {
+        let top = CGPoint(x: 0, y: -0.50)
         var head = Path()
-        head.move(to: CGPoint(x: 0, y: -0.50))
-        head.addCurve(to: CGPoint(x: 0.46, y: 0.03),
-                      control1: CGPoint(x: 0.12, y: -0.34),
-                      control2: CGPoint(x: 0.46, y: -0.13))
-        head.addCurve(to: CGPoint(x: 0, y: 0.11),
+        head.move(to: top)
+        addCubicLines(&head, from: top, control1: CGPoint(x: 0.12, y: -0.34),
+                      control2: CGPoint(x: 0.46, y: -0.13), to: CGPoint(x: 0.46, y: 0.03))
+        addCubicLines(&head, from: CGPoint(x: 0.46, y: 0.03),
                       control1: CGPoint(x: 0.46, y: 0.24),
-                      control2: CGPoint(x: 0.18, y: 0.22))
-        head.addCurve(to: CGPoint(x: -0.46, y: 0.03),
+                      control2: CGPoint(x: 0.18, y: 0.22), to: CGPoint(x: 0, y: 0.11))
+        addCubicLines(&head, from: CGPoint(x: 0, y: 0.11),
                       control1: CGPoint(x: -0.18, y: 0.22),
-                      control2: CGPoint(x: -0.46, y: 0.24))
-        head.addCurve(to: CGPoint(x: 0, y: -0.50),
+                      control2: CGPoint(x: -0.46, y: 0.24), to: CGPoint(x: -0.46, y: 0.03))
+        addCubicLines(&head, from: CGPoint(x: -0.46, y: 0.03),
                       control1: CGPoint(x: -0.46, y: -0.13),
-                      control2: CGPoint(x: -0.12, y: -0.34))
+                      control2: CGPoint(x: -0.12, y: -0.34), to: top)
         head.closeSubpath()
         return head
     }
@@ -76,8 +136,8 @@ enum SuitArt {
         stem.move(to: CGPoint(x: -halfTop, y: top))
         stem.addLine(to: CGPoint(x: halfTop, y: top))
         stem.addLine(to: CGPoint(x: halfBottom, y: bottom))
-        stem.addQuadCurve(to: CGPoint(x: -halfBottom, y: bottom),
-                          control: CGPoint(x: 0, y: bulge))
+        addQuadLines(&stem, from: CGPoint(x: halfBottom, y: bottom),
+                     control: CGPoint(x: 0, y: bulge), to: CGPoint(x: -halfBottom, y: bottom))
         stem.closeSubpath()
         return stem
     }
@@ -95,8 +155,7 @@ enum SuitArt {
         let r: CGFloat = 0.23
         var path = Path()
         for (dx, dy) in [(0.0, -0.21), (-0.27, 0.10), (0.27, 0.10)] {
-            let circle = Path(ellipseIn: CGRect(x: dx - r, y: dy - r,
-                                                width: r * 2, height: r * 2))
+            let circle = polygonCircle(cx: dx, cy: dy, r: r)
             path = path.isEmpty ? circle : path.union(circle)
         }
         // 줄기 꼭대기를 0으로 올려 세 원의 가운데까지 채운다. 예전 0.06에서는
@@ -251,14 +310,11 @@ func drawCardBack(_ ctx: inout GraphicsContext, rect: CGRect, style: String, the
         drawBackStar(&ctx, cx: cx, cy: cy, size: 17, color: theme.hilite)
         drawBackStar(&ctx, cx: cx, cy: cy, size: 9, color: theme.deep)
     default:
-        ctx.fill(smoothClosedPath([
-            CGPoint(x: cx, y: cy - 19), CGPoint(x: cx + 19, y: cy),
-            CGPoint(x: cx, y: cy + 19), CGPoint(x: cx - 19, y: cy),
-        ]), with: .color(theme.deep))
-        ctx.stroke(smoothClosedPath([
-            CGPoint(x: cx, y: cy - 19), CGPoint(x: cx + 19, y: cy),
-            CGPoint(x: cx, y: cy + 19), CGPoint(x: cx - 19, y: cy),
-        ]), with: .color(theme.hilite), lineWidth: 1)
+        // 가운데 문양도 마름모. 예전 4점 곡선은 원으로 보였다.
+        let emblem = SuitArt.diamondPath()
+            .applying(CGAffineTransform(translationX: cx, y: cy).scaledBy(x: 38, y: 38))
+        ctx.fill(emblem, with: .color(theme.deep))
+        ctx.stroke(emblem, with: .color(theme.hilite), lineWidth: 1)
     }
 }
 

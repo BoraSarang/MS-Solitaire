@@ -2427,6 +2427,112 @@ enum SelfTest {
             expect(!overlapping, "\(value) 핍끼리 겹치지 않음",
                    "가장 가까운 중심 \(Int(closest))px · 핍 \(Int(layout.size))px")
         }
+
+        // 4) 다이아몬드는 원이 아니라 마름모로 보여야 한다.
+        //    예전에는 4점 smoothClosedPath(제어점이 꼭짓점)라 거의 원(면적비 ≈0.78)으로
+        //    그려져, 모든 ♦ 카드의 핍·모서리 무늬가 "동그라미"로 보였다.
+        for size in [CGFloat(9), 14, 22, 28] {
+            let renderer = ImageRenderer(content: SuitProbe(suit: .diamonds, size: size, scale: 8))
+            guard let image = renderer.cgImage, let px = grayPixels(image) else {
+                expect(false, "다이아몬드 \(Int(size))px 렌더")
+                continue
+            }
+            let blobs = darkBlobs(px, x0: 0, y0: 0, x1: image.width, y1: image.height)
+            expect(blobs.count == 1, "다이아몬드 \(Int(size))px 한 덩어리",
+                   "덩어리 \(blobs.count)개")
+            guard let blob = blobs.first else { continue }
+            let box = CGFloat((blob.maxX - blob.minX + 1) * (blob.maxY - blob.minY + 1))
+            let ratio = CGFloat(blob.count) / box
+            // 원은 0.785, 마름모는 0.5. 곡선을 조금 넣어도 0.6을 넘으면 원에 가깝다.
+            expect(ratio < 0.60, "다이아몬드 \(Int(size))px 마름모 모양",
+                   String(format: "면적비 %.3f", ratio))
+        }
+
+        // 5) 하트는 위 가장자리 가운데가 파여야 한다. 예전처럼 곡선이 뭉개져
+        //    "동그란 덩어리"로 보이면 이 검사가 실패한다.
+        for size in [CGFloat(9), 14, 20] {
+            let renderer = ImageRenderer(content: SuitProbe(suit: .hearts, size: size, scale: 8))
+            guard let image = renderer.cgImage, let px = grayPixels(image) else {
+                expect(false, "하트 \(Int(size))px 렌더")
+                continue
+            }
+            let blobs = darkBlobs(px, x0: 0, y0: 0, x1: image.width, y1: image.height)
+            expect(blobs.count == 1, "하트 \(Int(size))px 한 덩어리", "덩어리 \(blobs.count)개")
+            guard let blob = blobs.first else { continue }
+            let h = blob.maxY - blob.minY + 1, w = blob.maxX - blob.minX + 1
+            let y = blob.minY + Int(Double(h) * 0.16)
+            let cx = (blob.minX + blob.maxX) / 2
+            let center = px.data[y * px.w + cx]
+            let left = px.data[y * px.w + blob.minX + Int(Double(w) * 0.22)]
+            let right = px.data[y * px.w + blob.minX + Int(Double(w) * 0.78)]
+            expect(center > 200 && left < 100 && right < 100,
+                   "하트 \(Int(size))px 위 가운데 파임",
+                   "가운데 \(center) · 좌 \(left) · 우 \(right)")
+        }
+
+        // 6) 핍 안쪽에 닫힌 흰 구멍(링)이 없어야 한다. 머리·줄기 합집합이
+        //    구멍 난 경로가 되면 작은 크기에서 "핍 가운데 둥근 테두리"로 보였다.
+        for suit in Suit.allCases {
+            let suitName = ["s": "스페이드", "h": "하트", "c": "클럽", "d": "다이아몬드"][suit.rawValue] ?? suit.rawValue
+            for size in [CGFloat(9), 14, 20] {
+                let renderer = ImageRenderer(content: SuitProbe(suit: suit, size: size, scale: 8))
+                guard let image = renderer.cgImage, let px = grayPixels(image) else {
+                    expect(false, "\(suitName) \(Int(size))px 렌더")
+                    continue
+                }
+                let holes = enclosedWhite(px, x0: 0, y0: 0, x1: image.width, y1: image.height)
+                expect(holes == 0, "\(suitName) \(Int(size))px 닫힌 구멍 없음",
+                       "구멍 \(holes)개")
+            }
+        }
+    }
+
+    /// 영역 안에서 바깥과 이어지지 않은 흰 픽셀(구멍)의 수.
+    private static func enclosedWhite(_ px: (w: Int, h: Int, data: [UInt8]),
+                                      x0: Int, y0: Int, x1: Int, y1: Int) -> Int {
+        let w = px.w
+        let width = max(0, x1 - x0), height = max(0, y1 - y0)
+        guard width > 0, height > 0 else { return 0 }
+        func light(_ x: Int, _ y: Int) -> Bool {
+            guard x >= x0, x < x1, y >= y0, y < y1 else { return false }
+            return px.data[y * w + x] > 200
+        }
+        var seen = [Bool](repeating: false, count: width * height)
+        var stack: [(Int, Int)] = []
+        for x in 0..<width {
+            if light(x0 + x, y0) && !seen[x] { seen[x] = true; stack.append((x, 0)) }
+            let last = (height - 1) * width + x
+            if light(x0 + x, y1 - 1) && !seen[last] {
+                seen[last] = true; stack.append((x, height - 1))
+            }
+        }
+        for y in 0..<height {
+            if light(x0, y0 + y) && !seen[y * width] {
+                seen[y * width] = true; stack.append((0, y))
+            }
+            let last = y * width + width - 1
+            if light(x1 - 1, y0 + y) && !seen[last] {
+                seen[last] = true; stack.append((width - 1, y))
+            }
+        }
+        while let (cx, cy) = stack.popLast() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = cx + dx, ny = cy + dy
+                guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
+                let index = ny * width + nx
+                if !seen[index] && light(x0 + nx, y0 + ny) {
+                    seen[index] = true
+                    stack.append((nx, ny))
+                }
+            }
+        }
+        var holes = 0
+        for y in 0..<height {
+            for x in 0..<width where !seen[y * width + x] && light(x0 + x, y0 + y) {
+                holes += 1
+            }
+        }
+        return holes
     }
 
     private static func checkRender() {
