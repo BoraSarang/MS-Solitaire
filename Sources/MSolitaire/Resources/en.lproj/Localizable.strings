@@ -44,12 +44,16 @@
 "menu.settings" = "Settings…";
 "menu.help" = "How to Play";
 "menu.game" = "Game";
+"menu.difficulty" = "Difficulty";
 "menu.close" = "Close Window";
 
 "confirm.new.title" = "Start a new game?";
 "confirm.new.body" = "The current deal will be lost.";
 "confirm.switch.title" = "Switch games?";
 "confirm.switch.body" = "The current deal will be lost.";
+"confirm.difficulty.title" = "Change difficulty?";
+"confirm.difficulty.body" = "The current deal will be lost and a new deal starts at the new difficulty.";
+"confirm.difficulty.challenge" = "The current challenge will be forfeited and a new deal starts at the new difficulty.";
 "confirm.restart.title" = "Restart this deal?";
 "confirm.restart.body" = "Current progress will be lost and the same deal starts over from the beginning.";
 "confirm.restart.challenge" = "This attempt is recorded as a forfeit and the same deal restarts as practice.";
@@ -70,6 +74,7 @@
 "msg.turn.stock" = "No moves — turn the stock.";
 "msg.select" = "Select a card, then a destination.";
 "msg.new.deal" = "New deal.";
+"msg.difficulty.same" = "You are already playing this difficulty.";
 "msg.restart" = "Restarted the same deal.";
 "msg.restored" = "Saved game restored.";
 "msg.stats.reset" = "Statistics reset.";
@@ -296,6 +301,7 @@
 "difficulty.2" = "Hard";
 "difficulty.3" = "Expert";
 "difficulty.help" = "Difficulty: %@";
+"difficulty.change.help" = "Change difficulty";
 
 "msg.collection.started" = "Collection challenge started.";
 "msg.collection.restarted" = "Collection challenge restarted.";

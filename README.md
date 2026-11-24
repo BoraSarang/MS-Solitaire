@@ -83,7 +83,9 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.7.5 — statistics now break Klondike (draw 1 / draw 3) and Spider (1 / 2 / 4 suits) into difficulty rows,
+v0.7.6 — the difficulty badge in the top bar opens a picker (Klondike draw 1 / draw 3, Spider 1 / 2 / 4 suits)
+with the current difficulty checked and a confirmation before replacing a deal in progress; the Game menu has the
+same choices. Statistics break Klondike and Spider into difficulty rows,
 with a summary by Easy / Normal / Hard / Expert, recorded from the options of the game you actually played.
 A card that was only covered (the next card under the waste top, or under a pyramid card) now
 appears exactly where it sits, with no fake slide from the stock; cards that are merely hidden in a pile no
@@ -106,8 +108,8 @@ the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 644/644, 44 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.5, build 18).
+Rules tests 29/29, headless UI/state self-test 667/667, 45 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.6, build 19).
 
 ## Install
 

@@ -337,6 +337,16 @@ enum SelfTest {
         emit("klondike-en", RootView(controller: controller)
                 .frame(width: Metrics.windowW, height: Metrics.windowH))
 
+        // 난이도 선택 상자 표본: 스파이더 4무늬(전문가)가 체크된 상태.
+        controller.settings.language = .ko
+        controller.newGame(kind: .spider, options: GameOptions(spiderSuits: 4))
+        emit("difficulty-picker-ko",
+             DifficultyPickerView(controller: controller,
+                                  variants: controller.difficultyVariants,
+                                  onPick: { _ in })
+                .padding(10)
+                .background(Color(nsColor: .windowBackgroundColor)))
+
         emit("cards-ko", CardSheetProbe())
 
         print("PNG \(index - 1)장 → \(dir.path)")
@@ -448,6 +458,7 @@ enum SelfTest {
         checkUndo()
         checkSaveRestore()
         checkConfirmFlow()
+        checkDifficultySwitch()
         checkWinFlow()
         checkStatsModel()
         checkChallenges()
@@ -1012,6 +1023,71 @@ enum SelfTest {
         expect(controller.showNewConfirm, "새 게임 확인(같은 게임)")
         controller.confirmPendingNewGame()
         expect(controller.kind == .klondike && !controller.showNewConfirm, "확인 후 새 판")
+    }
+
+    private static func checkDifficultySwitch() {
+        let controller = GameController()
+        controller.settings.klondikeDraw = 1
+        controller.settings.spiderSuits = 1
+        controller.newGame(kind: .klondike)
+
+        // 진행이 없으면 확인 없이 바로 새 난이도로 시작한다.
+        controller.requestNewGame(kind: .klondike, options: GameOptions(klondikeDraw: 3))
+        expect(!controller.showNewConfirm, "진행 없으면 난이도 확인 생략")
+        expect(controller.game.options.klondikeDraw == 3, "난이도 메뉴로 3장 시작")
+        expect(controller.settings.klondikeDraw == 3, "고른 난이도를 설정에 반영")
+        expect(controller.settings.spiderSuits == 1, "다른 게임 설정은 그대로")
+
+        // 이미 같은 난이도면 새 판을 만들지 않는다.
+        let seed = controller.game.seed
+        controller.requestNewGame(kind: .klondike, options: GameOptions(klondikeDraw: 3))
+        expect(!controller.showNewConfirm, "같은 난이도는 확인 없음")
+        expect(controller.game.seed == seed, "같은 난이도는 새 판 없음")
+
+        // 진행 중이면 확인을 받고, 취소하면 난이도가 유지된다.
+        controller.tapStock()
+        expect(controller.hasProgress, "난이도 변경 전 진행 중")
+        controller.requestNewGame(kind: .klondike, options: GameOptions(klondikeDraw: 1))
+        expect(controller.showNewConfirm, "진행 중 난이도 변경 확인")
+        expect(controller.pendingOptions?.klondikeDraw == 1, "바꿀 난이도 기억")
+        controller.cancelPendingNewGame()
+        expect(controller.game.options.klondikeDraw == 3, "취소하면 난이도 유지")
+
+        controller.requestNewGame(kind: .klondike, options: GameOptions(klondikeDraw: 1))
+        controller.confirmPendingNewGame()
+        expect(controller.game.options.klondikeDraw == 1, "확인 후 새 난이도")
+        expect(controller.settings.klondikeDraw == 1, "확인 후 설정도 1장")
+
+        controller.newGame(kind: .spider, options: GameOptions(spiderSuits: 4))
+        expect(controller.game.options.spiderSuits == 4, "스파이더 4무늬 시작")
+        expect(controller.settings.spiderSuits == 4, "스파이더 무늬 설정 반영")
+        expect(controller.settings.klondikeDraw == 1, "클론다이크 설정 유지")
+
+        // 배지에서 여는 난이도 목록은 변형이 둘 이상인 게임에만 여러 줄이다.
+        expect(controller.difficultyVariants.count == 3, "스파이더 난이도 3종")
+        controller.newGame(kind: .klondike)
+        expect(controller.difficultyVariants.count == 2, "클론다이크 난이도 2종")
+        controller.newGame(kind: .freeCell)
+        expect(controller.difficultyVariants.count == 1, "프리셀 난이도 1종")
+        expect(controller.difficultyVariants.allSatisfy { variant in
+            L(variant.titleKey) != variant.titleKey
+        }, "난이도 목록 이름 번역")
+
+        // 도전 중에는 진행이 없어도 난이도 변경 전에 확인을 받고, 같은 난이도는 기권하지 않는다.
+        let daily = GameController()
+        let day = DailyClock.todayKey()
+        daily.startDaily(kind: .klondike, day: day)
+        expect(daily.activeChallenge != nil, "도전 시작")
+        let challengeOptions = daily.game.options
+        daily.requestNewGame(kind: .klondike, options: challengeOptions)
+        expect(daily.activeChallenge != nil && !daily.showNewConfirm,
+               "도전 중 같은 난이도는 기권하지 않음")
+        let otherDraw = challengeOptions.klondikeDraw == 3 ? 1 : 3
+        daily.requestNewGame(kind: .klondike, options: GameOptions(klondikeDraw: otherDraw))
+        expect(daily.showNewConfirm && daily.activeChallenge != nil,
+               "도전 중 난이도 변경 확인")
+        daily.cancelPendingNewGame()
+        expect(daily.activeChallenge != nil, "도전 중 난이도 변경 취소")
     }
 
     private static func checkWinFlow() {

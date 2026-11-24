@@ -89,6 +89,19 @@ struct GameCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
 
+            if controller.difficultyVariants.count > 1 {
+                Menu(L("menu.difficulty")) {
+                    ForEach(controller.difficultyVariants) { variant in
+                        Button {
+                            controller.requestNewGame(kind: variant.kind, options: variant.options)
+                        } label: {
+                            let title = "\(L(variant.titleKey)) · \(L(DifficultyScale.titleKey(variant.tier)))"
+                            Text(controller.isCurrentVariant(variant) ? "✓ \(title)" : title)
+                        }
+                    }
+                }
+            }
+
             Divider()
 
             Button(L("menu.stats")) { controller.showStats = true }
