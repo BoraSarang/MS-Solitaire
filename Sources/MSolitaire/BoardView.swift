@@ -12,7 +12,7 @@ struct DragState {
     var translation: CGSize
 }
 
-private struct MotionItem: Identifiable {
+struct MotionItem: Identifiable {
     enum Kind {
         case move
         case remove
@@ -25,6 +25,88 @@ private struct MotionItem: Identifiable {
     let delay: Double
     let duration: Double
     let kind: Kind
+
+    /// 레이아웃 변화로 생길 애니메이션 목록. 화면 없이 검사할 수 있도록 순수 함수로 둔다.
+    /// - Parameters:
+    ///   - origins: 드래그로 놓은 카드의 시작 좌표(있으면 이전 레이아웃 좌표 대신 쓴다).
+    ///   - liveIDs: 아직 판에 남아 있는 카드. 화면에서 잠시 가려졌을 뿐인 카드를 지우지 않는다.
+    static func plan(old: BoardLayout, new: BoardLayout, kind: GameKind,
+                     origins: [Int: CGRect] = [:], liveIDs: Set<Int>) -> [MotionItem] {
+        func isNearlyEqual(_ a: CGRect, _ b: CGRect) -> Bool {
+            abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5
+                && abs(a.width - b.width) < 0.5 && abs(a.height - b.height) < 0.5
+        }
+
+        var oldByID: [Int: CardSpot] = [:]
+        oldByID.reserveCapacity(old.cards.count)
+        for spot in old.cards { oldByID[spot.card.id] = spot }
+        let oldIDs = Set(oldByID.keys)
+        let newIDs = Set(new.cards.map(\.card.id))
+
+        var items: [MotionItem] = []
+        var order = 0
+
+        // 1) 양쪽에 있는 카드: 이전 위치 → 새 위치.
+        for spot in new.cards {
+            guard let previous = oldByID[spot.card.id] else { continue }
+            let from = origins[spot.card.id] ?? previous.rect
+            guard !isNearlyEqual(from, spot.rect) else { continue }
+            let distance = hypot(spot.rect.midX - from.midX, spot.rect.midY - from.midY)
+            let duration = min(0.24, max(0.14, 0.11 + Double(distance) / 2_400))
+            items.append(MotionItem(id: spot.card.id, card: spot.card,
+                                    from: from, to: spot.rect,
+                                    delay: Double(order) * 0.008,
+                                    duration: duration, kind: .move))
+            order += 1
+        }
+
+        // 새 판(수십 장이 한꺼번에 이동)은 애니메이션하지 않는다.
+        if order > 16 { return [] }
+
+        // 2) 스톡에서 새로 나온 카드만 스톡 위치에서 시작한다.
+        //    웨이스트 위 카드를 치워 드러난 카드는 이미 그 자리에 있던 카드이므로
+        //    스톡에서 날아오면 안 된다. 드러난 카드의 더미 인덱스가 이전 맨 위보다
+        //    작으면 새로 넘긴 카드가 아니라 가려져 있던 카드다.
+        let oldWasteTop = old.cards.filter { $0.pile.kind == .waste }.map(\.index).max()
+        let appeared = new.cards.filter {
+            !oldIDs.contains($0.card.id) && $0.pile.kind != .stock
+        }
+        let fromStock = appeared.filter { spot in
+            switch spot.pile.kind {
+            case .waste:
+                guard let top = oldWasteTop else { return true }
+                return spot.index > top
+            case .tableau:
+                return kind == .spider
+            default:
+                return false
+            }
+        }
+        if old.stockRect != .zero, appeared.count <= 12, fromStock.count == appeared.count {
+            for (index, spot) in appeared.enumerated() {
+                items.append(MotionItem(id: spot.card.id, card: spot.card,
+                                        from: old.stockRect, to: spot.rect,
+                                        delay: Double(index) * 0.020,
+                                        duration: 0.18, kind: .move))
+            }
+        }
+
+        // 3) 판에서 완전히 사라진 카드(짝 제거·세트 완성): 축소하며 페이드.
+        //    스톡 재순환처럼 더미에 남아 있고 화면에서만 가려진 카드는 페이드하지 않는다.
+        let removed = old.cards.filter {
+            !newIDs.contains($0.card.id) && !liveIDs.contains($0.card.id)
+        }
+        if removed.count > 0, removed.count <= 13 {
+            for (index, spot) in removed.enumerated() {
+                items.append(MotionItem(id: spot.card.id, card: spot.card,
+                                        from: spot.rect,
+                                        to: spot.rect.insetBy(dx: 12, dy: 12),
+                                        delay: Double(index) * 0.010,
+                                        duration: 0.16, kind: .remove))
+            }
+        }
+        return items
+    }
 }
 
 private struct MotionState {
@@ -204,65 +286,9 @@ struct BoardView: View {
             return
         }
 
-        var oldByID: [Int: CardSpot] = [:]
-        oldByID.reserveCapacity(old.cards.count)
-        for spot in old.cards { oldByID[spot.card.id] = spot }
-        let oldIDs = Set(oldByID.keys)
-        let newIDs = Set(new.cards.map(\.card.id))
-
-        var items: [MotionItem] = []
-        var order = 0
-
-        // 1) 양쪽에 있는 카드: 이전 위치 → 새 위치.
-        for spot in new.cards {
-            guard let previous = oldByID[spot.card.id] else { continue }
-            let from = pendingOrigins[spot.card.id] ?? previous.rect
-            guard !isNearlyEqual(from, spot.rect) else { continue }
-            let distance = hypot(spot.rect.midX - from.midX, spot.rect.midY - from.midY)
-            let duration = min(0.24, max(0.14, 0.11 + Double(distance) / 2_400))
-            items.append(MotionItem(id: spot.card.id, card: spot.card,
-                                    from: from, to: spot.rect,
-                                    delay: Double(order) * 0.008,
-                                    duration: duration, kind: .move))
-            order += 1
-        }
-
-        // 새 판(수십 장이 한꺼번에 이동)은 애니메이션하지 않는다.
-        if order > 16 {
-            motion = nil
-            pendingOrigins.removeAll()
-            return
-        }
-
-        // 2) 스톡에서 새로 나온 카드: 스톡 위치 → 새 위치.
-        // 피라미드의 스톡 맨 위 카드는 제자리에 새로 나타나므로 애니메이션에서 뺀다.
-        let appeared = new.cards.filter {
-            !oldIDs.contains($0.card.id) && $0.pile.kind != .stock
-        }
-        let fromStock = appeared.filter {
-            $0.pile.kind == .waste || (controller.kind == .spider && $0.pile.kind == .tableau)
-        }
-        if old.stockRect != .zero, appeared.count <= 12, fromStock.count == appeared.count {
-            for (index, spot) in appeared.enumerated() {
-                items.append(MotionItem(id: spot.card.id, card: spot.card,
-                                        from: old.stockRect, to: spot.rect,
-                                        delay: Double(index) * 0.020,
-                                        duration: 0.18, kind: .move))
-            }
-        }
-
-        // 3) 사라진 카드(짝 제거·세트 완성): 축소하며 페이드.
-        let removed = old.cards.filter { !newIDs.contains($0.card.id) }
-        if removed.count > 0, removed.count <= 13 {
-            for (index, spot) in removed.enumerated() {
-                items.append(MotionItem(id: spot.card.id, card: spot.card,
-                                        from: spot.rect,
-                                        to: spot.rect.insetBy(dx: 12, dy: 12),
-                                        delay: Double(index) * 0.010,
-                                        duration: 0.16, kind: .remove))
-            }
-        }
-
+        let liveIDs = Set(controller.game.piles.flatMap { $0.cards.map(\.id) })
+        let items = MotionItem.plan(old: old, new: new, kind: controller.kind,
+                                    origins: pendingOrigins, liveIDs: liveIDs)
         pendingOrigins.removeAll()
         guard !items.isEmpty else {
             motion = nil
@@ -300,11 +326,6 @@ struct BoardView: View {
 
     private func easeOut(_ t: Double) -> Double {
         1 - pow(1 - t, 3)
-    }
-
-    private func isNearlyEqual(_ a: CGRect, _ b: CGRect) -> Bool {
-        abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5
-            && abs(a.width - b.width) < 0.5 && abs(a.height - b.height) < 0.5
     }
 
     private func interpolate(_ from: CGRect, _ to: CGRect, _ t: Double) -> CGRect {
