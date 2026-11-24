@@ -139,6 +139,16 @@
 "stats.empty" = "No games played yet.";
 "stats.total" = "Total";
 "stats.none" = "—";
+"stats.difficulty" = "By difficulty";
+"stats.difficulty.empty" = "Finish a game to start difficulty records.";
+"stats.difficulty.line" = "%d/%d · %@";
+"stats.legacy" = "%d earlier games are counted in the totals only.";
+"stats.legacy.row" = "Earlier games";
+"variant.klondike.1" = "Draw 1";
+"variant.klondike.3" = "Draw 3";
+"variant.spider.1" = "1 suit";
+"variant.spider.2" = "2 suits";
+"variant.spider.4" = "4 suits";
 
 "help.title" = "How to Play";
 "help.intro" = "All five games follow the standard Microsoft Solitaire Collection rules.";
