@@ -83,6 +83,10 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
+v0.7.8 — the clock now starts with your first move, not when the deal appears. Merely looking at the board no
+longer costs time, timers with a time-limit twist also count from that first move, and undo does not pause the
+clock. A restored game keeps running only if it already had a move.
+
 v0.7.7 — the retry list now keeps only today's daily/event practice (ranked records are locked) and counts only
 challenges that can still improve: collections, puzzles, and the weekly expedition. Clearing one (win with all goals,
 or restart the weekly run) removes it from the list, so it no longer grows without bound. The list reads only today's
@@ -113,8 +117,8 @@ the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 671/671, 45 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.7, build 21).
+Rules tests 29/29, headless UI/state self-test 684/684, 45 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.8, build 22).
 
 ## Install
 

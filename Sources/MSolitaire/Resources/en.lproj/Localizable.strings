@@ -14,6 +14,7 @@
 
 "hud.score" = "Score";
 "hud.time" = "Time";
+"hud.time.help" = "The clock starts with your first move.";
 "hud.moves" = "Moves";
 "hud.passes" = "Passes";
 "hud.streak" = "Streak";
