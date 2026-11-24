@@ -44,12 +44,16 @@
 "menu.settings" = "설정…";
 "menu.help" = "도움말";
 "menu.game" = "게임";
+"menu.difficulty" = "난이도";
 "menu.close" = "창 닫기";
 
 "confirm.new.title" = "새 게임을 시작할까요?";
 "confirm.new.body" = "지금 판은 사라집니다.";
 "confirm.switch.title" = "게임을 바꿀까요?";
 "confirm.switch.body" = "지금 판은 사라집니다.";
+"confirm.difficulty.title" = "난이도를 바꿀까요?";
+"confirm.difficulty.body" = "지금 판은 사라지고 새 난이도로 시작합니다.";
+"confirm.difficulty.challenge" = "진행 중인 도전은 기권되고 새 난이도로 시작합니다.";
 "confirm.restart.title" = "이 판을 처음부터 다시 시작할까요?";
 "confirm.restart.body" = "지금까지의 진행은 사라지고 같은 판이 처음부터 다시 시작됩니다.";
 "confirm.restart.challenge" = "이번 시도는 기권으로 기록되고, 같은 판이 연습으로 다시 시작됩니다.";
@@ -70,6 +74,7 @@
 "msg.turn.stock" = "옮길 카드가 없습니다. 스톡을 넘기세요.";
 "msg.select" = "카드를 고른 뒤 목적지를 누르세요.";
 "msg.new.deal" = "새 판을 배분했습니다.";
+"msg.difficulty.same" = "이미 이 난이도로 플레이 중입니다.";
 "msg.restart" = "같은 판을 처음부터 다시 시작합니다.";
 "msg.restored" = "저장한 판을 불러왔습니다.";
 "msg.stats.reset" = "통계를 초기화했습니다.";
@@ -296,6 +301,7 @@
 "difficulty.2" = "어려움";
 "difficulty.3" = "전문가";
 "difficulty.help" = "난이도: %@";
+"difficulty.change.help" = "난이도 바꾸기";
 
 "msg.collection.started" = "컬렉션 도전을 시작합니다.";
 "msg.collection.restarted" = "컬렉션 도전을 다시 시작합니다.";

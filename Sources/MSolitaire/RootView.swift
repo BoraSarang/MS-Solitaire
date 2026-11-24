@@ -6,6 +6,8 @@ import MSolitaireKit
 struct RootView: View {
     @ObservedObject var controller: GameController
     @Environment(\.scenePhase) private var scenePhase
+    /// 상단 난이도 배지에서 연 선택 상자.
+    @State private var showDifficultyPicker = false
 
     var body: some View {
         let _ = controller.revision
@@ -63,7 +65,7 @@ struct RootView: View {
                 controller.confirmPendingNewGame()
             }
         } message: {
-            Text(L("confirm.new.body"))
+            Text(newGameAlertBody)
         }
         .alert(L("confirm.restart.title"), isPresented: $controller.showRestartConfirm) {
             Button(L("action.cancel"), role: .cancel) {
@@ -81,8 +83,19 @@ struct RootView: View {
     }
 
     private var newGameAlertTitle: String {
-        controller.pendingNewKind != nil && controller.pendingNewKind != controller.kind
+        if controller.pendingOptions != nil {
+            return L("confirm.difficulty.title")
+        }
+        return controller.pendingNewKind != nil && controller.pendingNewKind != controller.kind
             ? L("confirm.switch.title") : L("confirm.new.title")
+    }
+
+    private var newGameAlertBody: String {
+        if controller.pendingOptions != nil {
+            return controller.activeChallenge != nil
+                ? L("confirm.difficulty.challenge") : L("confirm.difficulty.body")
+        }
+        return L("confirm.new.body")
     }
 
     private var restartConfirmBody: String {
@@ -123,7 +136,7 @@ struct RootView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textDim)
 
-            DifficultyBadge(tier: controller.currentDifficultyTier, compact: true)
+            difficultyBadge
 
             Spacer(minLength: 12)
 
@@ -150,6 +163,37 @@ struct RootView: View {
         .background(Palette.chrome)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Palette.chromeLine.opacity(0.45)).frame(height: 1)
+        }
+    }
+
+    /// 클론다이크·스파이더는 배지를 눌러 난이도를 바로 바꾼다. 다른 게임은 배지만 보여 준다.
+    @ViewBuilder
+    private var difficultyBadge: some View {
+        let variants = controller.difficultyVariants
+        if variants.count > 1 {
+            Button {
+                showDifficultyPicker.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    DifficultyBadge(tier: controller.currentDifficultyTier, compact: true)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(Palette.textDim)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .help(L("difficulty.change.help"))
+            .popover(isPresented: $showDifficultyPicker, arrowEdge: .bottom) {
+                DifficultyPickerView(controller: controller, variants: variants) { variant in
+                    showDifficultyPicker = false
+                    guard !controller.isCurrentVariant(variant) else { return }
+                    controller.requestNewGame(kind: variant.kind, options: variant.options)
+                }
+            }
+        } else {
+            DifficultyBadge(tier: controller.currentDifficultyTier, compact: true)
         }
     }
 

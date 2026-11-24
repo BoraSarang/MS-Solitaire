@@ -294,6 +294,8 @@ final class GameController: ObservableObject {
     @Published var showRestartConfirm = false
     @Published var achievementToastID: String?
     @Published private(set) var pendingNewKind: GameKind?
+    /// 난이도 메뉴에서 고른 새 판의 옵션. 확인 전에는 적용하지 않는다.
+    @Published private(set) var pendingOptions: GameOptions?
     /// 마지막으로 열었던 컬렉션. 컬렉션 시트를 다시 열면 이 상세로 바로 들어간다.
     @Published var collectionReturnID: String?
 
@@ -302,6 +304,7 @@ final class GameController: ObservableObject {
     private var outcomeRecorded = false
     private var usedUndoThisGame = false
     private var usedHintThisGame = false
+    private var suppressSettingsNote = false
     private var treasureCacheKey: String?
     private var treasureCache: TreasureHunt?
     private var messageToken = UUID()
@@ -499,7 +502,8 @@ final class GameController: ObservableObject {
         if settings.soundEnabled && !old.soundEnabled {
             SoundPlayer.shared.play(.select)
         }
-        if settings.klondikeDraw != old.klondikeDraw || settings.spiderSuits != old.spiderSuits {
+        if !suppressSettingsNote,
+           settings.klondikeDraw != old.klondikeDraw || settings.spiderSuits != old.spiderSuits {
             showMessage(L("settings.note"))
         }
         Self.write(settings, to: Self.settingsURL)
@@ -508,15 +512,19 @@ final class GameController: ObservableObject {
 
     // MARK: 새 게임·전환
 
-    func newGame(kind newKind: GameKind? = nil) {
+    func newGame(kind newKind: GameKind? = nil, options requested: GameOptions? = nil) {
         let hadChallenge = activeChallenge != nil
         let abandoned = abandonActiveChallenge()
         let target = newKind ?? kind
         kind = target
-        let options = GameOptions(klondikeDraw: settings.klondikeDraw,
-                                  spiderSuits: settings.spiderSuits)
+        if let requested {
+            applyDifficulty(kind: target, options: requested)
+        }
+        let options = requested ?? GameOptions(klondikeDraw: settings.klondikeDraw,
+                                               spiderSuits: settings.spiderSuits)
         game = GameFactory.make(kind: target, seed: GameFactory.randomSeed(), options: options)
         gameDay = today
+        pendingOptions = nil
         clearActionState()
         elapsed = 0
         startTimer()
@@ -530,6 +538,20 @@ final class GameController: ObservableObject {
         SoundPlayer.shared.play(.deal)
         save()
         bump()
+    }
+
+    /// 난이도 메뉴에서 고른 값만 설정에 반영한다. 다른 게임의 설정은 건드리지 않는다.
+    private func applyDifficulty(kind: GameKind, options: GameOptions) {
+        suppressSettingsNote = true
+        switch kind {
+        case .klondike:
+            settings.klondikeDraw = options.klondikeDraw
+        case .spider:
+            settings.spiderSuits = options.spiderSuits
+        case .freeCell, .pyramid, .triPeaks:
+            break
+        }
+        suppressSettingsNote = false
     }
 
     private func clearActionState() {
@@ -546,24 +568,61 @@ final class GameController: ObservableObject {
         showLost = false
     }
 
-    func requestNewGame(kind newKind: GameKind? = nil) {
-        if hasProgress {
-            pendingNewKind = newKind
+    func requestNewGame(kind newKind: GameKind? = nil, options: GameOptions? = nil) {
+        let target = newKind ?? kind
+        // 지금 판과 같은 난이도를 다시 고르면 새 판을 만들지 않는다.
+        if let options, target == kind, isSameVariant(options) {
+            showMessage(L("msg.difficulty.same"))
+            return
+        }
+        // 도전 중에는 진행이 없어도 난이도를 바꾸면 기권되므로 확인을 받는다.
+        if hasProgress || (options != nil && activeChallenge != nil) {
+            pendingNewKind = target
+            pendingOptions = options
             showNewConfirm = true
         } else {
-            newGame(kind: newKind)
+            newGame(kind: target, options: options)
         }
+    }
+
+    /// 선택한 옵션이 지금 판의 난이도와 같은지. 게임별로 쓰는 값만 비교한다.
+    func isSameVariant(_ options: GameOptions) -> Bool {
+        switch kind {
+        case .klondike:
+            return options.klondikeDraw == game.options.klondikeDraw
+        case .spider:
+            return options.spiderSuits == game.options.spiderSuits
+        case .freeCell, .pyramid, .triPeaks:
+            return true
+        }
+    }
+
+    /// 현재 게임에서 고를 수 있는 난이도. 한 가지뿐인 게임은 메뉴를 만들지 않는다.
+    var difficultyVariants: [StatVariant] {
+        StatVariants.all(for: kind)
+    }
+
+    /// 지금 판의 난이도(변형) 키.
+    var currentVariantKey: String {
+        StatVariants.key(kind: kind, options: game.options)
+    }
+
+    func isCurrentVariant(_ variant: StatVariant) -> Bool {
+        variant.kind == kind && variant.key == currentVariantKey
     }
 
     func confirmPendingNewGame() {
         let target = pendingNewKind
+        let options = pendingOptions
         pendingNewKind = nil
+        pendingOptions = nil
         showNewConfirm = false
-        newGame(kind: target)
+        newGame(kind: target, options: options)
     }
 
     func cancelPendingNewGame() {
         pendingNewKind = nil
+        pendingOptions = nil
         showNewConfirm = false
     }
 
