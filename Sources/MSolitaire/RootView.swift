@@ -615,6 +615,13 @@ struct RootView: View {
                 }
             }
 
+            if !summary.ranked {
+                Text(L("challenge.practice.note"))
+                    .font(.system(size: 9))
+                    .foregroundStyle(Palette.textDim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if summary.treasureCount > 0 || summary.twist != nil {
                 HStack(spacing: 6) {
                     if summary.treasureCount > 0 {
