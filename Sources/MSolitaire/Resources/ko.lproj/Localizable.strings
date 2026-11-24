@@ -139,6 +139,16 @@
 "stats.empty" = "아직 기록이 없습니다.";
 "stats.total" = "합계";
 "stats.none" = "—";
+"stats.difficulty" = "난이도별";
+"stats.difficulty.empty" = "한 판을 마치면 난이도별 기록이 쌓입니다.";
+"stats.difficulty.line" = "%d/%d · %@";
+"stats.legacy" = "이전 기록 %d판은 합계에만 포함됩니다.";
+"stats.legacy.row" = "이전 기록";
+"variant.klondike.1" = "1장 넘기기";
+"variant.klondike.3" = "3장 넘기기";
+"variant.spider.1" = "1무늬";
+"variant.spider.2" = "2무늬";
+"variant.spider.4" = "4무늬";
 
 "help.title" = "도움말";
 "help.intro" = "다섯 게임 모두 Microsoft Solitaire Collection의 표준 규칙을 따릅니다.";

@@ -73,16 +73,113 @@ struct GameStat: Codable, Equatable {
     var winRate: Double {
         played > 0 ? Double(won) / Double(played) : 0
     }
+
+    /// 난이도별 요약처럼 여러 전적을 하나로 합칠 때 쓴다.
+    mutating func merge(_ other: GameStat) {
+        played += other.played
+        won += other.won
+        bestScore = max(bestScore, other.bestScore)
+        if other.bestTime > 0, bestTime == 0 || other.bestTime < bestTime {
+            bestTime = other.bestTime
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case played, won, bestScore, bestTime
+    }
+
+    init() {}
+
+    /// v0.1.0 파일처럼 일부 키가 없어도 읽는다.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        played = try container.decodeIfPresent(Int.self, forKey: .played) ?? 0
+        won = try container.decodeIfPresent(Int.self, forKey: .won) ?? 0
+        bestScore = try container.decodeIfPresent(Int.self, forKey: .bestScore) ?? 0
+        bestTime = try container.decodeIfPresent(Int.self, forKey: .bestTime) ?? 0
+    }
+}
+
+/// 난이도·변형별 전적의 한 줄. 키는 stats.json에 그대로 남으므로 바꾸지 않는다.
+struct StatVariant: Identifiable {
+    let key: String
+    let kind: GameKind
+    let options: GameOptions
+    let titleKey: String
+
+    var id: String { key }
+    var tier: Int { GameDifficulty.tier(for: kind, options: options) }
+}
+
+enum StatVariants {
+    /// 실제로 둔 판의 옵션으로 키를 만든다. 설정을 바꿔도 지난 기록이 섞이지 않는다.
+    static func key(kind: GameKind, options: GameOptions) -> String {
+        switch kind {
+        case .klondike:
+            return "klondike.\(options.klondikeDraw == 3 ? 3 : 1)"
+        case .spider:
+            let suits = [1, 2, 4].contains(options.spiderSuits) ? options.spiderSuits : 1
+            return "spider.\(suits)"
+        case .freeCell, .pyramid, .triPeaks:
+            return kind.rawValue
+        }
+    }
+
+    /// 화면에 보여 줄 변형 목록. 한 가지뿐인 게임은 게임 행과 같은 값을 쓴다.
+    static func all(for kind: GameKind) -> [StatVariant] {
+        switch kind {
+        case .klondike:
+            return [1, 3].map { draw in
+                StatVariant(key: "klondike.\(draw)", kind: kind,
+                            options: GameOptions(klondikeDraw: draw),
+                            titleKey: "variant.klondike.\(draw)")
+            }
+        case .spider:
+            return [1, 2, 4].map { suits in
+                StatVariant(key: "spider.\(suits)", kind: kind,
+                            options: GameOptions(spiderSuits: suits),
+                            titleKey: "variant.spider.\(suits)")
+            }
+        case .freeCell, .pyramid, .triPeaks:
+            return [StatVariant(key: kind.rawValue, kind: kind,
+                                options: .standard, titleKey: kind.titleKey)]
+        }
+    }
 }
 
 struct Stats: Codable, Equatable {
+    /// 게임별 합계. 예전 파일과의 호환을 위해 그대로 둔다.
     var games: [String: GameStat] = [:]
+    /// 난이도·변형별 기록. v0.7.5 이전 stats.json에는 없으므로 없으면 빈 사전.
+    var variants: [String: GameStat] = [:]
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case games, variants
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        games = try container.decodeIfPresent([String: GameStat].self, forKey: .games) ?? [:]
+        variants = try container.decodeIfPresent([String: GameStat].self,
+                                                 forKey: .variants) ?? [:]
+    }
 
     func stat(_ kind: GameKind) -> GameStat {
         games[kind.rawValue] ?? GameStat()
     }
 
-    mutating func recordWin(_ kind: GameKind, score: Int, time: Int) {
+    func variantStat(_ kind: GameKind, options: GameOptions) -> GameStat {
+        variants[StatVariants.key(kind: kind, options: options)] ?? GameStat()
+    }
+
+    func variantStat(_ variant: StatVariant) -> GameStat {
+        variants[variant.key] ?? GameStat()
+    }
+
+    mutating func recordWin(_ kind: GameKind, options: GameOptions,
+                            score: Int, time: Int) {
         var stat = games[kind.rawValue] ?? GameStat()
         stat.played += 1
         stat.won += 1
@@ -91,12 +188,53 @@ struct Stats: Codable, Equatable {
             stat.bestTime = time
         }
         games[kind.rawValue] = stat
+
+        let key = StatVariants.key(kind: kind, options: options)
+        var variant = variants[key] ?? GameStat()
+        variant.played += 1
+        variant.won += 1
+        variant.bestScore = max(variant.bestScore, score)
+        if variant.bestTime == 0 || time < variant.bestTime {
+            variant.bestTime = time
+        }
+        variants[key] = variant
     }
 
-    mutating func recordLoss(_ kind: GameKind) {
+    mutating func recordLoss(_ kind: GameKind, options: GameOptions) {
         var stat = games[kind.rawValue] ?? GameStat()
         stat.played += 1
         games[kind.rawValue] = stat
+
+        let key = StatVariants.key(kind: kind, options: options)
+        var variant = variants[key] ?? GameStat()
+        variant.played += 1
+        variants[key] = variant
+    }
+
+    /// 난이도 요약에 쓰는 합계. 예전 기록은 변형을 알 수 없어 포함되지 않는다.
+    var variantPlayed: Int {
+        variants.values.reduce(0) { $0 + $1.played }
+    }
+
+    /// 변형을 알 수 없는 예전 기록 수.
+    var legacyPlayed: Int {
+        max(0, games.values.reduce(0) { $0 + $1.played } - variantPlayed)
+    }
+
+    /// 한 게임에서 변형을 알 수 없는 예전 기록(판·승). 없으면 nil.
+    /// 최고 점수·최단 시간은 합계와 변형 기록을 안전하게 분리할 수 없어 비워 둔다.
+    func legacyStat(_ kind: GameKind) -> GameStat? {
+        let total = stat(kind)
+        var known = GameStat()
+        for variant in StatVariants.all(for: kind) {
+            known.merge(variants[variant.key] ?? GameStat())
+        }
+        let played = max(0, total.played - known.played)
+        guard played > 0 else { return nil }
+        var legacy = GameStat()
+        legacy.played = played
+        legacy.won = max(0, total.won - known.won)
+        return legacy
     }
 }
 
@@ -1577,7 +1715,8 @@ final class GameController: ObservableObject {
                 outcomeRecorded = true
                 let active = activeChallenge
                 let before = unlockedIDs()
-                stats.recordWin(kind, score: game.score, time: elapsed)
+                stats.recordWin(kind, options: game.options,
+                                score: game.score, time: elapsed)
 
                 let clean = !usedUndoThisGame
                 if clean { achievementState.cleanWins += 1 }
@@ -1600,7 +1739,7 @@ final class GameController: ObservableObject {
                 outcomeRecorded = true
                 let active = activeChallenge
                 let before = unlockedIDs()
-                stats.recordLoss(kind)
+                stats.recordLoss(kind, options: game.options)
                 finishChallenge()
                 updateMissions(active: active, won: false,
                                clean: false, noHint: !usedHintThisGame)

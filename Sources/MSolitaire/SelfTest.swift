@@ -144,10 +144,18 @@ enum SelfTest {
         daily.setMissionDay(missionDay, for: today)
         var stats = Stats()
         for (position, kind) in GameKind.allCases.enumerated() {
+            let variants = StatVariants.all(for: kind)
             for win in 0..<(12 + position * 7) {
-                stats.recordWin(kind, score: 800 + win * 10, time: 300 - position * 10)
+                let variant = variants[win % variants.count]
+                stats.recordWin(kind, options: variant.options,
+                                score: 800 + win * 10, time: 300 - position * 10)
             }
         }
+        // v0.7.4 이전 기록 표본: 클론다이크에 난이도를 알 수 없는 3판이 남아 있다.
+        var legacyKlondike = stats.games[GameKind.klondike.rawValue] ?? GameStat()
+        legacyKlondike.played += 3
+        legacyKlondike.won += 2
+        stats.games[GameKind.klondike.rawValue] = legacyKlondike
         var achievements = AchievementState()
         achievements.cleanWins = 8
         controller.restoreProgress(stats: stats, daily: daily, achievements: achievements)
@@ -1021,23 +1029,82 @@ enum SelfTest {
         controller.bump()
 
         let before = controller.stats.stat(.klondike)
+        let beforeVariant = controller.stats.variantStat(.klondike,
+                                                         options: controller.game.options)
         controller.doubleTap(pile: PileID(.tableau, 0), index: 0)
         expect(controller.game.status == .won, "클론다이크 승리 판정")
         expect(controller.showWin, "승리 패널 표시")
         expect(controller.stats.stat(.klondike).won == before.won + 1, "승리 전적 기록")
+        expect(controller.stats.variantStat(.klondike,
+                                            options: controller.game.options).won
+                == beforeVariant.won + 1, "승리 난이도별 전적 기록")
     }
 
     private static func checkStatsModel() {
+        let drawOne = GameOptions(klondikeDraw: 1)
+        let drawThree = GameOptions(klondikeDraw: 3)
         var stats = Stats()
-        stats.recordWin(.klondike, score: 1200, time: 140)
-        stats.recordWin(.klondike, score: 900, time: 200)
-        stats.recordLoss(.spider)
+        stats.recordWin(.klondike, options: drawOne, score: 1200, time: 140)
+        stats.recordWin(.klondike, options: drawThree, score: 900, time: 200)
+        stats.recordLoss(.spider, options: GameOptions(spiderSuits: 4))
         expect(stats.stat(.klondike).played == 2, "전적 판 수")
         expect(stats.stat(.klondike).won == 2, "전적 승리 수")
         expect(stats.stat(.klondike).bestScore == 1200, "최고 점수")
         expect(stats.stat(.klondike).bestTime == 140, "최단 시간")
         expect(stats.stat(.spider).played == 1 && stats.stat(.spider).won == 0, "패배 기록")
         expect(abs(stats.stat(.klondike).winRate - 1.0) < 0.001, "승률")
+
+        // 난이도·변형별 기록은 합계와 따로 쌓인다.
+        let one = stats.variantStat(.klondike, options: drawOne)
+        let three = stats.variantStat(.klondike, options: drawThree)
+        expect(one.played == 1 && one.won == 1 && one.bestScore == 1200,
+               "클론다이크 1장 난이도 기록")
+        expect(three.played == 1 && three.won == 1 && three.bestScore == 900,
+               "클론다이크 3장 난이도 기록")
+        let expert = stats.variantStat(.spider, options: GameOptions(spiderSuits: 4))
+        expect(expert.played == 1 && expert.won == 0, "스파이더 4무늬(전문가) 기록")
+        expect(stats.variantPlayed == 3, "난이도별 합계")
+        expect(stats.legacyPlayed == 0, "난이도 기록이 있으면 예전 기록 없음")
+        expect(stats.legacyStat(.klondike) == nil, "난이도 기록이 모두 있으면 예전 행 없음")
+
+        // 설정을 바꿔도 지난 기록은 그대로 남는다.
+        expect(StatVariants.key(kind: .klondike, options: drawOne) == "klondike.1",
+               "클론다이크 1장 키")
+        expect(StatVariants.key(kind: .klondike, options: drawThree) == "klondike.3",
+               "클론다이크 3장 키")
+        expect(StatVariants.all(for: .spider).map(\.tier) == [1, 2, 3],
+               "스파이더 난이도 3단계")
+        expect(StatVariants.all(for: .klondike).map(\.tier) == [1, 2],
+               "클론다이크 난이도 2단계")
+
+        // v0.7.4 이전 stats.json에는 variants가 없다.
+        let legacy = #"{"games":{"klondike":{"played":4,"won":3,"bestScore":900,"bestTime":80}}}"#
+        if let decoded = try? JSONDecoder().decode(Stats.self, from: Data(legacy.utf8)) {
+            expect(decoded.stat(.klondike).played == 4, "예전 통계 파일 읽기")
+            expect(decoded.variants.isEmpty, "예전 통계 파일에 난이도 기록 없음")
+            expect(decoded.legacyPlayed == 4, "예전 기록은 합계에만 포함")
+            expect(decoded.legacyStat(.klondike)?.played == 4
+                   && decoded.legacyStat(.klondike)?.won == 3,
+                   "예전 기록 난이도 미상 행")
+
+            // 예전 기록이 있는 파일에 새 판을 더하면 합계만 늘고, 예전 기록은 그대로 남는다.
+            var migrated = decoded
+            migrated.recordWin(.klondike, options: drawThree, score: 700, time: 70)
+            expect(migrated.stat(.klondike).played == 5, "예전 기록+새 판 합계")
+            expect(migrated.legacyStat(.klondike)?.played == 4, "새 판을 더해도 예전 기록 유지")
+            expect(migrated.variantStat(.klondike, options: drawThree).won == 1,
+                   "새 판은 3장 난이도에 기록")
+        } else {
+            expect(false, "예전 통계 파일 디코드")
+        }
+
+        // 새 형식은 그대로 다시 읽힌다.
+        if let data = try? JSONEncoder().encode(stats),
+           let back = try? JSONDecoder().decode(Stats.self, from: data) {
+            expect(back == stats, "난이도별 통계 저장·복원")
+        } else {
+            expect(false, "난이도별 통계 인코딩")
+        }
     }
 
     // MARK: v0.3 도전·별 클럽
@@ -1192,9 +1259,9 @@ enum SelfTest {
 
     private static func checkAchievements() {
         var stats = Stats()
-        for _ in 0..<10 { stats.recordWin(.klondike, score: 1_000, time: 90) }
-        for _ in 0..<3 { stats.recordWin(.spider, score: 600, time: 200) }
-        stats.recordLoss(.pyramid)
+        for _ in 0..<10 { stats.recordWin(.klondike, options: .standard, score: 1_000, time: 90) }
+        for _ in 0..<3 { stats.recordWin(.spider, options: .standard, score: 600, time: 200) }
+        stats.recordLoss(.pyramid, options: .standard)
 
         var daily = DailyState()
         daily.recordDaily(day: "2026-05-01", kind: .klondike, result: result(stars: 3))
