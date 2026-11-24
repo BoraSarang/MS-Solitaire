@@ -37,6 +37,14 @@ struct DailyView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(0.8)
                         .foregroundStyle(.secondary)
+                    Text(L("daily.history.label"))
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .help(L("daily.history.legend"))
+                    historyLegendDot(gold, "daily.legend.win")
+                    historyLegendDot(Palette.danger, "daily.legend.loss")
+                    historyLegendDot(Color.secondary.opacity(0.35),
+                                     "daily.legend.none")
                     Spacer()
                     Text(L("daily.attempts.note"))
                         .font(.system(size: 10))
@@ -697,6 +705,16 @@ struct DailyView: View {
                     )
                     .help("\(entry.day) · \(entry.result?.stars ?? 0)")
             }
+        }
+    }
+
+    /// 행 막대(최근 7일) 범례.
+    private func historyLegendDot(_ color: Color, _ key: String) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(color).frame(width: 5, height: 5)
+            Text(L(key))
+                .font(.system(size: 8))
+                .foregroundStyle(.secondary)
         }
     }
 

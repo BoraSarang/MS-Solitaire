@@ -83,7 +83,13 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.7.6 — the difficulty badge in the top bar opens a picker (Klondike draw 1 / draw 3, Spider 1 / 2 / 4 suits)
+v0.7.7 — the retry list now keeps only today's daily/event practice (ranked records are locked) and counts only
+challenges that can still improve: collections, puzzles, and the weekly expedition. Clearing one (win with all goals,
+or restart the weekly run) removes it from the list, so it no longer grows without bound. The list reads only today's
+records (374 → 59 items in real data) and scrolls lazily. On the daily screen, the top bar is today's five games and
+each row's seven bars are that game's last seven days.
+
+The difficulty badge in the top bar opens a picker (Klondike draw 1 / draw 3, Spider 1 / 2 / 4 suits)
 with the current difficulty checked and a confirmation before replacing a deal in progress; the Game menu has the
 same choices. Statistics break Klondike and Spider into difficulty rows,
 with a summary by Easy / Normal / Hard / Expert, recorded from the options of the game you actually played.
@@ -92,9 +98,8 @@ appears exactly where it sits, with no fake slide from the stock; cards that are
 longer fade out. Revealed cards in Klondike and Pyramid no longer look like a card being dealt or turned over.
 Diamonds are drawn as real rhombi (they used to collapse into circles) and every suit shape is
 pre-flattened into fine polylines, so no hairline gap can appear along a curved pip edge in the live window,
-with a retry list that gathers every challenge you started but did not finish (failed or partial),
-practice-only replays for daily challenges and events, record retries for collections and puzzles,
-and a weekly restart, plus failed/partial status on the calendar, today's header, collection rows, and puzzle tiles,
+with a retry list that keeps today's practice only and clears collections, puzzles, and the weekly run when resolved,
+plus failed/partial status on the calendar, today's header, collection rows, and puzzle tiles,
 all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
 plus difficulty badges (Easy/Normal/Hard/Expert) across collections, daily challenges, and events,
 daily challenges with a date picker (last month through today) that keeps the date you are playing,
@@ -108,8 +113,8 @@ the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 667/667, 45 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.6, build 19).
+Rules tests 29/29, headless UI/state self-test 671/671, 45 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.7, build 20).
 
 ## Install
 

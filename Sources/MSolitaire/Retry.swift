@@ -1,8 +1,9 @@
 // Retry.swift — 도전했지만 해결하지 못한 항목을 한곳에 모은다.
 //
 // "시작도 안 한 도전"은 결과 키가 없으므로 자연스럽게 빠진다. 일일·이벤트는
-// 하루 1회 순위전이라 이미 기록이 있으면 연습 재도전만 가능하고, 컬렉션·퍼즐은
-// 최고 기록을 갱신할 수 있다.
+// 하루 1회 순위전이라 기록이 확정되면 바꿀 수 없다. 그래서 목록에는 오늘 연습만
+// 남기고 미해결 수에 세지 않는다. 컬렉션·퍼즐·주간은 다시 도전해 기록을 바꿀 수
+// 있으므로 해결하면 목록에서 사라진다.
 
 import Foundation
 import MSolitaireKit
@@ -59,6 +60,9 @@ struct RetryItem: Identifiable, Equatable, Sendable {
 
     var isActionable: Bool { action != .expired }
 
+    /// 순위전 기록이 확정되어 연습만 가능한 항목. 미해결 수에 세지 않는다.
+    var isPracticeOnly: Bool { action == .practice }
+
     var statusKey: String {
         status == .failed ? "retry.status.failed" : "retry.status.partial"
     }
@@ -72,11 +76,9 @@ enum RetryCatalog {
                       puzzles: PuzzleState,
                       weeklyRun: WeeklyRun?,
                       weekStart: String,
-                      today: String,
-                      windowStart: String) -> [RetryItem] {
+                      today: String) -> [RetryItem] {
         var items: [RetryItem] = []
-        items.append(contentsOf: dailyItems(daily: daily, today: today,
-                                            windowStart: windowStart))
+        items.append(contentsOf: dailyItems(daily: daily, today: today))
         items.append(contentsOf: collectionItems(collections))
         items.append(contentsOf: puzzleItems(puzzles))
         if let weekly = weeklyItem(run: weeklyRun, weekStart: weekStart) {
@@ -107,15 +109,6 @@ enum RetryCatalog {
         }
     }
 
-    private static func group(for mode: ChallengeMode, day: String?,
-                              today: String, expired: Bool) -> RetryGroup {
-        if expired { return .expired }
-        if mode == .daily || mode == .event {
-            return day == today ? .todayPractice : .pastPractice
-        }
-        return .ready
-    }
-
     /// 이긴 판이라도 목표 3개를 다 채우지 못했으면 "부분 달성"으로 남긴다.
     private static func needsRetry(_ result: DailyResult, goalCount: Int) -> Bool {
         result.outcome != .won || result.stars < goalCount
@@ -123,62 +116,53 @@ enum RetryCatalog {
 
     // MARK: 일일·이벤트
 
-    private static func dailyItems(daily: DailyState, today: String,
-                                   windowStart: String) -> [RetryItem] {
+    /// 오늘의 일일·이벤트 중 아직 목표를 다 채우지 못한 것만 연습 항목으로 둔다.
+    /// 지난 날짜는 일일 화면에서 연습할 수 있으므로 목록에 쌓지 않는다.
+    private static func dailyItems(daily: DailyState, today: String) -> [RetryItem] {
         var items: [RetryItem] = []
 
-        for (key, result) in daily.daily {
-            let parts = key.split(separator: "|", maxSplits: 1)
-            guard parts.count == 2,
-                  let kind = GameKind(rawValue: String(parts[1])) else { continue }
-            let day = String(parts[0])
-            guard day <= today else { continue }
-            let challenge = DailyChallenge.make(day: day, kind: kind)
+        for kind in GameKind.allCases {
+            guard let result = daily.dailyResult(day: today, kind: kind) else { continue }
+            let challenge = DailyChallenge.make(day: today, kind: kind)
             guard needsRetry(result, goalCount: challenge.goals.count) else { continue }
-
-            let expired = day < windowStart
-            let status: RetryStatus = result.outcome == .won ? .partial : .failed
             items.append(RetryItem(
-                id: "daily|\(key)",
+                id: "daily|\(today)|\(kind.rawValue)",
                 mode: .daily,
-                challengeID: key,
-                day: day,
+                challengeID: DailyState.key(day: today, kind: kind),
+                day: today,
                 kind: kind,
                 title: L(kind.titleKey),
-                context: "\(L("retry.context.daily")) · \(DailyClock.display(day: day))",
+                context: "\(L("retry.context.daily")) · \(DailyClock.display(day: today))",
                 goals: challenge.goals,
                 met: result.met,
                 stars: result.stars,
-                status: status,
-                expired: expired,
-                action: expired ? .expired : .practice,
-                group: group(for: .daily, day: day, today: today, expired: expired),
-                sortDay: day))
+                status: result.outcome == .won ? .partial : .failed,
+                expired: false,
+                action: .practice,
+                group: .todayPractice,
+                sortDay: today))
         }
 
-        for (day, result) in daily.events {
-            guard day <= today else { continue }
-            let event = DailyEvent.make(day: day)
-            guard needsRetry(result, goalCount: event.goals.count) else { continue }
-
-            let expired = day < windowStart
-            let status: RetryStatus = result.outcome == .won ? .partial : .failed
-            items.append(RetryItem(
-                id: "event|\(day)",
-                mode: .event,
-                challengeID: day,
-                day: day,
-                kind: event.kind,
-                title: L(event.titleKey),
-                context: "\(L("retry.context.event")) · \(DailyClock.display(day: day))",
-                goals: event.goals,
-                met: result.met,
-                stars: result.stars,
-                status: status,
-                expired: expired,
-                action: expired ? .expired : .practice,
-                group: group(for: .event, day: day, today: today, expired: expired),
-                sortDay: day))
+        if let result = daily.eventResult(day: today) {
+            let event = DailyEvent.make(day: today)
+            if needsRetry(result, goalCount: event.goals.count) {
+                items.append(RetryItem(
+                    id: "event|\(today)",
+                    mode: .event,
+                    challengeID: today,
+                    day: today,
+                    kind: event.kind,
+                    title: L(event.titleKey),
+                    context: "\(L("retry.context.event")) · \(DailyClock.display(day: today))",
+                    goals: event.goals,
+                    met: result.met,
+                    stars: result.stars,
+                    status: result.outcome == .won ? .partial : .failed,
+                    expired: false,
+                    action: .practice,
+                    group: .todayPractice,
+                    sortDay: today))
+            }
         }
 
         return items

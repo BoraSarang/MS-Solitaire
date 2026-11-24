@@ -78,36 +78,47 @@ struct RetryBoard: View {
         var id: String { group.id }
     }
 
-    private var allItems: [RetryItem] { controller.retryItems }
-    private var filtered: [RetryItem] {
-        allItems.filter { modeFilter.matches($0) && statusFilter.matches($0) }
+    /// 미해결 수는 기록을 바꿀 수 있는 항목만 센다.
+    private func failedCount(_ items: [RetryItem]) -> Int {
+        items.filter { $0.status == .failed && !$0.expired && !$0.isPracticeOnly }.count
     }
-    private var grouped: [Section] {
+    private func partialCount(_ items: [RetryItem]) -> Int {
+        items.filter { $0.status == .partial && !$0.expired && !$0.isPracticeOnly }.count
+    }
+    private func practiceCount(_ items: [RetryItem]) -> Int {
+        items.filter { $0.isPracticeOnly && !$0.expired }.count
+    }
+    private func expiredCount(_ items: [RetryItem]) -> Int {
+        items.filter { $0.expired }.count
+    }
+    /// 연습 항목은 상태 필터와 상관없이 항상 보여 준다.
+    private func visibleItems(_ items: [RetryItem]) -> [RetryItem] {
+        items.filter {
+            modeFilter.matches($0)
+                && ($0.isPracticeOnly || statusFilter.matches($0))
+        }
+    }
+    private func grouped(_ items: [RetryItem]) -> [Section] {
         RetryGroup.allCases.compactMap { group in
-            let rows = filtered.filter { $0.group == group }
+            let rows = items.filter { $0.group == group }
             return rows.isEmpty ? nil : Section(group: group, rows: rows)
         }
     }
-    private var failedCount: Int {
-        allItems.filter { $0.status == .failed && !$0.expired }.count
-    }
-    private var partialCount: Int {
-        allItems.filter { $0.status == .partial && !$0.expired }.count
-    }
-    private var expiredCount: Int { allItems.filter { $0.expired }.count }
 
     var body: some View {
+        let items = controller.retryItems
+        let filtered = visibleItems(items)
         VStack(alignment: .leading, spacing: 10) {
-            headerCard
-            filterRows
+            headerCard(items)
+            filterRows(items)
             Divider()
             if filtered.isEmpty {
-                emptyState
+                emptyState(items)
             } else if snapshotRender {
-                listContent
+                listContent(filtered, lazy: false)
             } else {
                 ScrollView {
-                    listContent
+                    listContent(filtered, lazy: true)
                 }
                 .frame(maxHeight: .infinity)
             }
@@ -146,8 +157,12 @@ struct RetryBoard: View {
 
     // MARK: 머리말
 
-    private var headerCard: some View {
-        HStack(alignment: .top, spacing: 14) {
+    private func headerCard(_ items: [RetryItem]) -> some View {
+        let failed = failedCount(items)
+        let partial = partialCount(items)
+        let practice = practiceCount(items)
+        let expired = expiredCount(items)
+        return HStack(alignment: .top, spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(LinearGradient(colors: [Color(hex: "#B0563E"),
@@ -164,18 +179,22 @@ struct RetryBoard: View {
                 HStack(spacing: 8) {
                     Text(L("retry.title"))
                         .font(.system(size: 16, weight: .bold))
-                    Text(LF("retry.count", failedCount + partialCount))
+                    Text(LF("retry.count", failed + partial))
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Color(hex: "#B0563E"))
                         .padding(.horizontal, 6)
                         .frame(height: 17)
                         .background(Capsule().fill(Color(hex: "#B0563E").opacity(0.13)))
-                    countChip("retry.status.failed", count: failedCount,
+                    countChip("retry.status.failed", count: failed,
                               color: Palette.danger)
-                    countChip("retry.status.partial", count: partialCount,
+                    countChip("retry.status.partial", count: partial,
                               color: Color(hex: "#A67C12"))
-                    if expiredCount > 0 {
-                        countChip("retry.action.expired", count: expiredCount,
+                    if practice > 0 {
+                        countChip("retry.status.practice", count: practice,
+                                  color: gold)
+                    }
+                    if expired > 0 {
+                        countChip("retry.action.expired", count: expired,
                                   color: .secondary)
                     }
                 }
@@ -215,12 +234,12 @@ struct RetryBoard: View {
 
     // MARK: 필터
 
-    private var filterRows: some View {
+    private func filterRows(_ items: [RetryItem]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 ForEach(RetryModeFilter.allCases) { filter in
                     filterChip(L(filter.titleKey),
-                               count: allItems.filter(filter.matches).count,
+                               count: items.filter(filter.matches).count,
                                selected: modeFilter == filter) {
                         modeFilter = filter
                     }
@@ -231,7 +250,9 @@ struct RetryBoard: View {
             HStack(spacing: 5) {
                 ForEach(RetryStatusFilter.allCases) { filter in
                     filterChip(L(filter.titleKey),
-                               count: allItems.filter(filter.matches).count,
+                               count: items.filter {
+                                   !$0.isPracticeOnly && filter.matches($0)
+                               }.count,
                                selected: statusFilter == filter,
                                color: filter == .failed ? Palette.danger
                                       : (filter == .partial ? Color(hex: "#A67C12")
@@ -271,34 +292,28 @@ struct RetryBoard: View {
 
     // MARK: 목록
 
-    private var listContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(grouped) { section in
-                groupSection(section.group, rows: section.rows)
+    private func listContent(_ items: [RetryItem], lazy: Bool) -> some View {
+        let sections = grouped(items)
+        return Group {
+            if lazy {
+                LazyVStack(alignment: .leading, spacing: 5) {
+                    sectionRows(sections)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
+                    sectionRows(sections)
+                }
             }
         }
         .padding(.bottom, 4)
     }
 
-    private func groupSection(_ group: RetryGroup,
-                              rows: [RetryItem]) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Text(L(group.titleKey))
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(0.4)
-                    .foregroundStyle(group == .expired ? .secondary : Color.primary)
-                Text("\(rows.count)")
-                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                if group == .pastPractice || group == .todayPractice {
-                    Text(L("retry.practice.note"))
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            ForEach(rows) { item in
+    @ViewBuilder
+    private func sectionRows(_ sections: [Section]) -> some View {
+        ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+            groupHeader(section.group, count: section.rows.count)
+                .padding(.top, index == 0 ? 0 : 7)
+            ForEach(section.rows) { item in
                 RetryRow(item: item) {
                     start(item)
                 }
@@ -306,8 +321,30 @@ struct RetryBoard: View {
         }
     }
 
-    private var emptyState: some View {
-        let nothingLeft = allItems.isEmpty
+    private func groupHeader(_ group: RetryGroup, count: Int) -> some View {
+        HStack(spacing: 5) {
+            Text(L(group.titleKey))
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(0.4)
+                .foregroundStyle(group == .expired ? .secondary : Color.primary)
+            Text("\(count)")
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+            if group == .todayPractice {
+                Text(L("retry.practice.note"))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            } else if group == .ready {
+                Text(L("retry.ready.note"))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func emptyState(_ items: [RetryItem]) -> some View {
+        let nothingLeft = items.isEmpty
         return VStack(spacing: 7) {
             Image(systemName: nothingLeft ? "checkmark.seal.fill" : "line.3.horizontal.decrease.circle")
                 .font(.system(size: 28, weight: .semibold))

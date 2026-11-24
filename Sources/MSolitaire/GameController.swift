@@ -1248,13 +1248,19 @@ final class GameController: ObservableObject {
                            puzzles: puzzleState,
                            weeklyRun: currentWeeklyRun,
                            weekStart: currentWeekStart,
-                           today: today,
-                           windowStart: dailyWindowStart)
+                           today: today)
     }
 
-    /// 여정 탭 배지. 만료된 항목은 세지 않는다.
+    /// 여정 탭 배지. 순위전 기록이 확정된 연습 항목은 세지 않는다.
     var retryFailedCount: Int {
-        retryItems.filter { $0.status == .failed && !$0.expired }.count
+        retryItems.filter {
+            $0.status == .failed && !$0.expired && !$0.isPracticeOnly
+        }.count
+    }
+
+    /// 오늘 연습할 수 있는 일일·이벤트 수.
+    var retryPracticeCount: Int {
+        retryItems.filter { $0.isPracticeOnly && !$0.expired }.count
     }
 
     /// 이 항목이 지금 판으로 진행 중인지.
