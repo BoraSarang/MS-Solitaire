@@ -505,6 +505,7 @@ enum SelfTest {
         checkChallengePersistence()
         checkAutoPlay()
         checkRestart()
+        checkClock()
         checkCardArt()
         checkRender()
 
@@ -1861,6 +1862,61 @@ enum SelfTest {
         expect(closer.game.status == .won, "이길 수 있는 판 자동 클리어")
         expect(closer.game.topCard(PileID(.foundation, 3))?.rank == .king,
                "자동 클리어가 마지막 카드까지 올림")
+    }
+
+    private static func checkClock() {
+        let controller = GameController()
+        controller.newGame(kind: .klondike)
+        expect(!controller.hasStartedClock, "배분 직후에는 시간이 흐르지 않음")
+        expect(controller.elapsed == 0, "배분 직후 시간 0", "\(controller.elapsed)")
+
+        // 1초 넘게 화면만 보고 있어도 시간은 그대로여야 한다.
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        expect(controller.elapsed == 0, "첫 이동 전 1초가 지나도 시간 0",
+               "\(controller.elapsed)")
+
+        clear(controller.game)
+        put(controller.game, .tableau, 0, [card(.king, .spades)])
+        put(controller.game, .tableau, 1, [card(.queen, .hearts)])
+        controller.bump()
+        controller.tap(pile: PileID(.tableau, 1), index: 0)
+        controller.tap(pile: PileID(.tableau, 0), index: 0)
+        expect(controller.moves == 1, "첫 이동 기록", "\(controller.moves)")
+        expect(controller.hasStartedClock, "첫 이동 뒤 시간이 흐름")
+
+        RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+        expect(controller.elapsed >= 1, "첫 이동 뒤 1초가 지나면 시간이 늘어남",
+               "\(controller.elapsed)")
+
+        // 실행 취소는 시간을 멈추지 않는다.
+        controller.undo()
+        expect(controller.hasStartedClock, "실행 취소해도 시간은 계속 흐름")
+
+        // 새 판·다시 시작은 다시 첫 이동을 기다린다.
+        controller.requestRestart()
+        if controller.showRestartConfirm { controller.confirmRestart() }
+        expect(!controller.hasStartedClock, "다시 시작하면 첫 이동을 기다림")
+        expect(controller.elapsed == 0, "다시 시작하면 시간 0", "\(controller.elapsed)")
+
+        controller.newGame(kind: .freeCell)
+        expect(!controller.hasStartedClock, "새 게임도 첫 이동을 기다림")
+
+        // 저장 복원: 이동이 있었던 판만 시간이 이어진다.
+        controller.newGame(kind: .freeCell)
+        clear(controller.game)
+        put(controller.game, .tableau, 0, [card(.ten, .clubs), card(.nine, .spades)])
+        put(controller.game, .tableau, 1, [card(.ten, .diamonds)])
+        controller.bump()
+        controller.tap(pile: PileID(.tableau, 0), index: 1)
+        controller.tap(pile: PileID(.tableau, 1), index: 0)
+        controller.saveNow()
+        let restoredMoved = GameController()
+        expect(restoredMoved.hasStartedClock, "이동한 판은 복원해도 시간이 이어짐")
+
+        controller.newGame(kind: .freeCell)
+        controller.saveNow()
+        let restoredFresh = GameController()
+        expect(!restoredFresh.hasStartedClock, "이동 없는 판은 복원해도 시간이 멈춰 있음")
     }
 
     private static func checkRestart() {

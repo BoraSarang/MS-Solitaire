@@ -299,6 +299,10 @@ final class GameController: ObservableObject {
     /// 마지막으로 열었던 컬렉션. 컬렉션 시트를 다시 열면 이 상세로 바로 들어간다.
     @Published var collectionReturnID: String?
 
+    /// 첫 이동 전에는 시간이 흐르지 않는다. 배분한 화면을 보는 시간은 기록에 넣지 않는다.
+    /// 이동을 한 번이라도 하면 켜지고, 실행 취소로 되돌려도 켜진 채로 둔다(실제 경과 시간).
+    private(set) var hasStartedClock = false
+
     private var undoStack: [GameSnapshot] = []
     private var timer: Timer?
     private var outcomeRecorded = false
@@ -414,6 +418,7 @@ final class GameController: ObservableObject {
         self.kind = startKind
         self.game = startGame
         self.elapsed = startElapsed
+        self.hasStartedClock = startElapsed > 0 || startGame.moves > 0
         self.activeChallenge = startChallenge
         self.collectionReturnID = startChallenge.flatMap {
             $0.mode == .collection ? CollectionCatalog.challenge(id: $0.id)?.collection.id : nil
@@ -559,6 +564,7 @@ final class GameController: ObservableObject {
         hint = nil
         message = nil
         undoStack.removeAll()
+        hasStartedClock = false
         outcomeRecorded = false
         usedUndoThisGame = false
         usedHintThisGame = false
@@ -1363,6 +1369,8 @@ final class GameController: ObservableObject {
         let clock = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                // 첫 이동 전에는 시간을 세지 않는다.
+                guard self.hasStartedClock else { return }
                 self.elapsed += 1
                 if let limit = self.activeDailyTwist?.timeLimit,
                    self.elapsed > limit,
@@ -1653,6 +1661,7 @@ final class GameController: ObservableObject {
     }
 
     private func finishAction() {
+        if game.moves > 0 { hasStartedClock = true }
         selection = nil
         hint = nil
         if settings.autoMoveEnabled { autoMoveSafeCards() }

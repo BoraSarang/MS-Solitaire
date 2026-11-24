@@ -14,6 +14,7 @@
 
 "hud.score" = "점수";
 "hud.time" = "시간";
+"hud.time.help" = "시간은 첫 이동부터 셉니다.";
 "hud.moves" = "이동";
 "hud.passes" = "패스";
 "hud.streak" = "연속";

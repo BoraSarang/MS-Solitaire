@@ -150,6 +150,7 @@ struct RootView: View {
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 statTile(L("hud.time"), value: controller.elapsedText, width: 66)
             }
+            .help(L("hud.time.help"))
             statTile(L("hud.moves"), value: "\(controller.moves)", width: 58)
             if controller.kind == .pyramid {
                 statTile(L("hud.passes"), value: "\(controller.game.passes + 1)/3", width: 54)
