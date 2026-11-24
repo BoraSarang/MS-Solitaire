@@ -83,7 +83,10 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
-v0.7.3 — diamonds are drawn as real rhombi (they used to collapse into circles) and every suit shape is
+v0.7.4 — a card that was only covered (the next card under the waste top, or under a pyramid card) now
+appears exactly where it sits, with no fake slide from the stock; cards that are merely hidden in a pile no
+longer fade out. Revealed cards in Klondike and Pyramid no longer look like a card being dealt or turned over.
+Diamonds are drawn as real rhombi (they used to collapse into circles) and every suit shape is
 pre-flattened into fine polylines, so no hairline gap can appear along a curved pip edge in the live window,
 with a retry list that gathers every challenge you started but did not finish (failed or partial),
 practice-only replays for daily challenges and events, record retries for collections and puzzles,
@@ -101,8 +104,8 @@ the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 614/614, 44 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.3, build 16).
+Rules tests 29/29, headless UI/state self-test 625/625, 44 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.4, build 17).
 
 ## Install
 

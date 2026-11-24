@@ -436,6 +436,7 @@ enum SelfTest {
         checkSpider()
         checkPyramid()
         checkTriPeaks()
+        checkMotion()
         checkUndo()
         checkSaveRestore()
         checkConfirmFlow()
@@ -867,6 +868,97 @@ enum SelfTest {
         controller.tap(pile: PileID(.peak, 18), index: 0)
         expect(controller.game.pile(PileID(.peak, 18)).isEmpty, "트라이픽스 6 제거")
         expect(controller.score == 1, "트라이픽스 연속 점수 1", "\(controller.score)")
+    }
+
+    private static func checkMotion() {
+        func live(_ game: BaseGame) -> Set<Int> {
+            Set(game.piles.flatMap { $0.cards.map(\.id) })
+        }
+
+        // 1) 클론다이크: 웨이스트 맨 위를 치우면 뒤 카드는 제자리에서 바로 보인다.
+        let klondike = Klondike(seed: 7, options: GameOptions(klondikeDraw: 1))
+        clear(klondike)
+        put(klondike, .waste, 0, [card(.nine, .hearts), card(.queen, .clubs)])
+        put(klondike, .tableau, 3, [card(.king, .diamonds)])
+        put(klondike, .stock, 0, [card(.five, .spades, up: false)])
+        let kOld = BoardLayout.make(game: klondike, kind: .klondike)
+        _ = klondike.performMove(from: PileID(.waste, 0), at: 1, to: PileID(.tableau, 3))
+        let kNew = BoardLayout.make(game: klondike, kind: .klondike)
+        let kPlan = MotionItem.plan(old: kOld, new: kNew, kind: .klondike,
+                                    liveIDs: live(klondike))
+        expect(!kPlan.contains { $0.card.rank == .nine && $0.kind == .move },
+               "클론다이크: 드러난 카드는 스톡에서 날아오지 않음")
+        expect(kPlan.contains { $0.card.rank == .queen && $0.kind == .move },
+               "클론다이크: 옮긴 카드는 이동 애니메이션")
+
+        // 2) 스톡에서 새로 넘긴 카드는 스톡 위치에서 출발해야 한다(정상 동작 보존).
+        let dealer = Klondike(seed: 11, options: GameOptions(klondikeDraw: 3))
+        clear(dealer)
+        put(dealer, .stock, 0,
+            [card(.five, .spades, up: false), card(.six, .spades, up: false),
+             card(.seven, .spades, up: false)])
+        put(dealer, .waste, 0, [card(.nine, .hearts)])
+        let dOld = BoardLayout.make(game: dealer, kind: .klondike)
+        dealer.drawFromStock()
+        let dNew = BoardLayout.make(game: dealer, kind: .klondike)
+        let dPlan = MotionItem.plan(old: dOld, new: dNew, kind: .klondike,
+                                    liveIDs: live(dealer))
+        expect(dPlan.filter { $0.kind == .move && $0.from == dOld.stockRect }.count == 3,
+               "클론다이크: 넘긴 3장은 스톡 위치에서 출발")
+        expect(!dPlan.contains { $0.card.rank == .nine && $0.kind == .remove },
+               "클론다이크: 가려졌을 뿐인 카드는 페이드하지 않음")
+
+        // 3) 피라미드: 웨이스트 K 를 치우면 뒤 J 는 제자리에서 바로 보인다.
+        let pyramid = Pyramid(seed: 3, options: GameOptions())
+        clear(pyramid)
+        put(pyramid, .waste, 0, [card(.jack, .hearts), card(.king, .hearts)])
+        put(pyramid, .stock, 0, [card(.eight, .spades), card(.four, .clubs)])
+        put(pyramid, .pyramid, 0, [card(.six, .diamonds)])
+        let pOld = BoardLayout.make(game: pyramid, kind: .pyramid)
+        _ = pyramid.removePair(PileID(.waste, 0), nil)
+        let pNew = BoardLayout.make(game: pyramid, kind: .pyramid)
+        let pPlan = MotionItem.plan(old: pOld, new: pNew, kind: .pyramid,
+                                    liveIDs: live(pyramid))
+        expect(!pPlan.contains { $0.card.rank == .jack },
+               "피라미드: 드러난 J 는 애니메이션 없음")
+        expect(pPlan.contains { $0.card.rank == .king && $0.kind == .remove },
+               "피라미드: 치운 K 는 축소·페이드")
+
+        // 4) 피라미드: 스톡 맨 위 K 를 치우면 다음 카드는 제자리에서 나타난다.
+        let stockPyramid = Pyramid(seed: 5, options: GameOptions())
+        clear(stockPyramid)
+        put(stockPyramid, .stock, 0, [card(.four, .clubs), card(.king, .spades)])
+        put(stockPyramid, .pyramid, 0, [card(.six, .diamonds)])
+        let sOld = BoardLayout.make(game: stockPyramid, kind: .pyramid)
+        _ = stockPyramid.removePair(PileID(.stock, 0), nil)
+        let sNew = BoardLayout.make(game: stockPyramid, kind: .pyramid)
+        let sPlan = MotionItem.plan(old: sOld, new: sNew, kind: .pyramid,
+                                    liveIDs: live(stockPyramid))
+        expect(!sPlan.contains { $0.card.rank == .four },
+               "피라미드: 스톡 다음 카드는 제자리에서 나타남")
+
+        // 5) 트라이픽스: 봉우리 카드를 웨이스트로 옮기면 이동 애니메이션만.
+        let tri = TriPeaks(seed: 13, options: GameOptions())
+        clear(tri)
+        put(tri, .waste, 0, [card(.five, .clubs)])
+        put(tri, .peak, 0, [card(.six, .diamonds)])
+        let tOld = BoardLayout.make(game: tri, kind: .triPeaks)
+        expect(tri.play(slot: 0), "트라이픽스: 6♦ 를 5♣ 위에 놓기")
+        let tNew = BoardLayout.make(game: tri, kind: .triPeaks)
+        let tPlan = MotionItem.plan(old: tOld, new: tNew, kind: .triPeaks,
+                                    liveIDs: live(tri))
+        expect(tPlan.contains { $0.card.rank == .six && $0.kind == .move },
+               "트라이픽스: 놓은 카드는 봉우리 → 웨이스트 이동")
+        expect(!tPlan.contains { $0.kind == .remove },
+               "트라이픽스: 가려진 웨이스트 카드는 페이드하지 않음")
+
+        // 6) 드래그로 놓은 카드는 놓은 자리에서 이어져야 한다.
+        let dropOrigin = CGRect(x: 400, y: 300, width: Metrics.cardW, height: Metrics.cardH)
+        let dragged = MotionItem.plan(old: kOld, new: kNew, kind: .klondike,
+                                      origins: [card(.queen, .clubs).id: dropOrigin],
+                                      liveIDs: live(klondike))
+        expect(dragged.first { $0.card.rank == .queen }?.from == dropOrigin,
+               "드래그로 놓은 카드는 놓은 자리에서 이어짐")
     }
 
     private static func checkUndo() {
