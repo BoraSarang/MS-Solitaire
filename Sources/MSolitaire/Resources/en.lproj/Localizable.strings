@@ -214,6 +214,7 @@
 "daily.chip.streak" = "%d-day streak";
 "daily.ranked" = "Ranked";
 "daily.practice" = "Practice";
+"challenge.practice.note" = "Practice results do not change your record or stars.";
 "daily.inprogress" = "In progress";
 "daily.result.won" = "Cleared";
 "daily.result.lost" = "Failed";

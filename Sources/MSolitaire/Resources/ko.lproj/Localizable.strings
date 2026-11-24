@@ -214,6 +214,7 @@
 "daily.chip.streak" = "%d일 연속";
 "daily.ranked" = "순위전";
 "daily.practice" = "연습";
+"challenge.practice.note" = "연습 결과는 기록·별에 반영되지 않습니다.";
 "daily.inprogress" = "진행 중";
 "daily.result.won" = "성공";
 "daily.result.lost" = "실패";

@@ -114,7 +114,7 @@ collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
 Rules tests 29/29, headless UI/state self-test 671/671, 45 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.7, build 20).
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.7, build 21).
 
 ## Install
 

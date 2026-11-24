@@ -16,7 +16,7 @@ cd "$HERE" || exit 1
 APP_NAME="MS-Solitaire"
 APP_ID="com.borasarang.MS-Solitaire"
 APP_VERSION="0.7.7"
-APP_BUILD="20"
+APP_BUILD="21"
 APP_DEST="$HOME/Applications/$APP_NAME.app"
 SHOTS_DIR="$HERE/shots"
 
