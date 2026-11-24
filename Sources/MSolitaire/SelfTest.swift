@@ -411,8 +411,32 @@ enum SelfTest {
         }
         let encodeMs = (CACurrentMediaTime() - start) * 1_000 / Double(encodeLoops)
 
-        print(String(format: "BENCH spider %d장 · layout %.2f ms · board %.2f ms · root %.2f ms · encode %.2f ms",
-                     count, layoutMs, boardMs, rootMs, encodeMs))
+        // 재도전 목록은 최근 기록이 아무리 많아도 오늘 것만 훑는다.
+        var retryDaily = DailyState()
+        let benchToday = DailyClock.todayKey()
+        for offset in 0..<60 {
+            let day = DailyClock.offset(benchToday, by: -offset)
+            for kind in GameKind.allCases {
+                retryDaily.recordDaily(
+                    day: day, kind: kind,
+                    result: DailyResult(outcome: .lost, score: 100, time: 60,
+                                        moves: 20, met: [false, false, false]))
+            }
+        }
+        let retryLoops = 100
+        start = CACurrentMediaTime()
+        for _ in 0..<retryLoops {
+            _ = RetryCatalog.items(daily: retryDaily,
+                                   collections: CollectionState(),
+                                   puzzles: PuzzleState(),
+                                   weeklyRun: nil,
+                                   weekStart: WeekClock.start(day: benchToday),
+                                   today: benchToday)
+        }
+        let retryMs = (CACurrentMediaTime() - start) * 1_000 / Double(retryLoops)
+
+        print(String(format: "BENCH spider %d장 · layout %.2f ms · board %.2f ms · root %.2f ms · encode %.2f ms · retry %.2f ms",
+                     count, layoutMs, boardMs, rootMs, encodeMs, retryMs))
         return 0
     }
 
@@ -1885,7 +1909,6 @@ enum SelfTest {
         let today = "2026-05-20"
         let yesterday = "2026-05-19"
         let expiredDay = "2026-03-31"
-        let windowStart = "2026-04-01"
 
         func result(_ outcome: DailyOutcome,
                     _ met: [Bool] = [false, false, false]) -> DailyResult {
@@ -1923,30 +1946,30 @@ enum SelfTest {
         let items = RetryCatalog.items(daily: daily, collections: collections,
                                        puzzles: puzzles,
                                        weeklyRun: weekly.run(weekStart: weekStart),
-                                       weekStart: weekStart, today: today,
-                                       windowStart: windowStart)
+                                       weekStart: weekStart, today: today)
 
-        expect(items.count == 10, "재도전 항목 10개", "\(items.count)")
-        expect(items.filter { $0.status == .failed && !$0.expired }.count == 6,
-               "실패 6개")
-        expect(items.filter { $0.status == .partial && !$0.expired }.count == 3,
-               "부분 3개")
-        expect(items.filter { $0.expired }.count == 1, "만료 1개")
+        expect(items.count == 8, "재도전 항목 8개", "\(items.count)")
+        expect(items.filter {
+            $0.status == .failed && !$0.expired && !$0.isPracticeOnly
+        }.count == 3, "미해결 실패 3개")
+        expect(items.filter {
+            $0.status == .partial && !$0.expired && !$0.isPracticeOnly
+        }.count == 2, "미해결 부분 2개")
+        expect(items.filter { $0.isPracticeOnly }.count == 3, "오늘 연습 3개")
+        expect(items.filter { $0.expired }.isEmpty, "만료 항목 없음")
 
         let todayDaily = items.first {
             $0.mode == .daily && $0.day == today && $0.kind == .klondike
         }
         expect(todayDaily?.group == .todayPractice, "오늘 실패는 오늘 연습")
         expect(todayDaily?.action == .practice, "일일은 연습 재도전")
+        expect(todayDaily?.isPracticeOnly == true, "일일 연습은 미해결 아님")
         expect(todayDaily?.expired == false, "오늘은 만료 아님")
 
-        let past = items.first { $0.mode == .daily && $0.day == yesterday }
-        expect(past?.group == .pastPractice, "지난 실패는 지난 날짜 연습")
-
-        let expired = items.first { $0.expired }
-        expect(expired?.day == expiredDay, "만료 날짜")
-        expect(expired?.action == .expired, "만료는 실행 불가")
-        expect(expired?.group == .expired, "만료 묶음")
+        expect(!items.contains { $0.mode == .daily && $0.day == yesterday },
+               "지난 날짜 연습은 목록에 없음")
+        expect(!items.contains { $0.day == expiredDay },
+               "기간 지난 날짜는 목록에 없음")
 
         expect(!items.contains {
             $0.mode == .daily && $0.day == today && $0.kind == .freeCell
@@ -1969,6 +1992,27 @@ enum SelfTest {
         expect(weeklyItem?.status == .failed, "주간은 실패")
 
         expect(items.first?.group == .ready, "실행 가능한 항목이 먼저")
+
+        // 별을 모두 채우면 목록에서 사라진다.
+        var improved = collections
+        improved.record(challengeID: "game.klondike#1",
+                        result: result(.won, [true, true, true]))
+        let resolved = RetryCatalog.items(daily: daily, collections: improved,
+                                          puzzles: puzzles,
+                                          weeklyRun: weekly.run(weekStart: weekStart),
+                                          weekStart: weekStart, today: today)
+        expect(!resolved.contains { $0.challengeID == "game.klondike#1" },
+               "별을 모두 채운 컬렉션은 사라짐")
+
+        // 원정대를 다시 시작하면 실패 항목도 사라진다.
+        var restarted = weekly
+        restarted.restart(weekStart: weekStart)
+        let afterRestart = RetryCatalog.items(
+            daily: daily, collections: collections, puzzles: puzzles,
+            weeklyRun: restarted.run(weekStart: weekStart),
+            weekStart: weekStart, today: today)
+        expect(!afterRestart.contains { $0.mode == .weekly },
+               "원정대를 다시 시작하면 사라짐")
 
         var summaryState = DailyState()
         summaryState.recordEvent(day: today, result: result(.won, [true, true, true]))
@@ -1999,6 +2043,9 @@ enum SelfTest {
             $0.mode == .daily && $0.day == realToday && $0.kind == .klondike
         }
         expect(practiceItem != nil, "컨트롤러 재도전 항목")
+        expect(practiceController.retryFailedCount == 0,
+               "연습 항목은 미해결 배지에 안 셈")
+        expect(practiceController.retryPracticeCount == 1, "연습 항목 수")
         if let practiceItem {
             practiceController.performRetry(practiceItem)
             expect(practiceController.activeChallenge?.mode == .daily,

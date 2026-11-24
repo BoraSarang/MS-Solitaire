@@ -540,15 +540,18 @@
 "daily.legend.loss" = "Failed";
 "daily.legend.none" = "Not played";
 "daily.legend.fill" = "Gold fill = all cleared · Red fill = all failed";
+"daily.history.label" = "Last 7 days";
+"daily.history.legend" = "Top bar = today's 5 games · row bars = last 7 days (gold = won, red = failed, gray = not played)";
 
 "journey.tab.retry" = "Retry";
 
 "retry.title" = "Retry list";
-"retry.subtitle" = "Only the challenges you started but did not finish. Play again right here.";
+"retry.subtitle" = "Collections, puzzles and the weekly expedition can be replayed for a better record. Daily and event ranked results are locked, so only today's practice is listed.";
 "retry.count" = "%d unresolved";
 "retry.open" = "Retry list";
 "retry.status.failed" = "Failed";
 "retry.status.partial" = "Partial";
+"retry.status.practice" = "Practice";
 "retry.filter.all" = "All";
 "retry.filter.daily" = "Daily & events";
 "retry.filter.collections" = "Collections";
@@ -557,12 +560,13 @@
 "retry.filter.failed" = "Failed";
 "retry.filter.partial" = "Partial";
 "retry.group.ready" = "Ready to retry";
-"retry.group.todayPractice" = "Today · practice retry";
+"retry.group.todayPractice" = "Today · practice (record locked)";
 "retry.group.pastPractice" = "Earlier dates · practice retry";
 "retry.group.expired" = "Expired";
-"retry.practice.note" = "Ranked result is locked";
+"retry.practice.note" = "Ranked record locked · no extra stars";
+"retry.ready.note" = "Disappears when resolved";
 "retry.sort.note" = "Actionable first";
-"retry.badge.help" = "%d failed challenges";
+"retry.badge.help" = "%d unresolved challenges";
 "retry.section.unresolved" = "%d unresolved";
 "retry.unresolved.badge" = "%d left";
 "retry.unresolved.help" = "Challenges you tried but did not finish";
@@ -575,7 +579,7 @@
 "retry.help.weekly" = "Restart this week's expedition from stage 1. Stage results are cleared.";
 "retry.expired.help" = "This date is outside the replay window.";
 "retry.empty" = "Nothing left to retry";
-"retry.empty.detail" = "Every challenge you started has been cleared.";
+"retry.empty.detail" = "Every collection, puzzle and weekly challenge has been resolved.";
 "retry.confirm.active.title" = "Stop the current challenge?";
 "retry.confirm.active.body" = "Starting another challenge forfeits the one in progress. A ranked daily attempt is recorded as forfeited.";
 "retry.confirm.activeWeekly.body" = "Starting another challenge forfeits the one in progress. A ranked daily attempt is recorded as forfeited, and this week's expedition restarts from stage 1.";

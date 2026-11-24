@@ -96,10 +96,8 @@ enum DailyClock {
     /// `2026년 11월` / `November 2026`.
     static func monthDisplay(_ day: String, code: String = L10n.shared.code) -> String {
         guard let date = date(from: day) else { return day }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: code == "ko" ? "ko_KR" : "en_US")
-        formatter.dateFormat = code == "ko" ? "yyyy년 M월" : "MMMM yyyy"
-        return formatter.string(from: date)
+        return formatter(code: code, format: code == "ko" ? "yyyy년 M월" : "MMMM yyyy")
+            .string(from: date)
     }
 
     /// 날짜+게임으로 만드는 안정적인 시드(FNV-1a 64).
@@ -114,10 +112,25 @@ enum DailyClock {
 
     static func display(day: String, code: String = L10n.shared.code) -> String {
         guard let date = date(from: day) else { return day }
+        return formatter(code: code, format: code == "ko" ? "M월 d일 (E)" : "MMM d (EEE)")
+            .string(from: date)
+    }
+
+    /// DateFormatter는 만들 때 비용이 커서 언어·형식별로 한 번만 만든다.
+    /// 날짜 표시는 메인 스레드에서만 쓰지만, 테스트가 병렬로 돌아도 안전하게 잠근다.
+    private static let formatterLock = NSLock()
+    private static var formatterCache: [String: DateFormatter] = [:]
+
+    private static func formatter(code: String, format: String) -> DateFormatter {
+        let key = "\(code)|\(format)"
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        if let cached = formatterCache[key] { return cached }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: code == "ko" ? "ko_KR" : "en_US")
-        formatter.dateFormat = code == "ko" ? "M월 d일 (E)" : "MMM d (EEE)"
-        return formatter.string(from: date)
+        formatter.dateFormat = format
+        formatterCache[key] = formatter
+        return formatter
     }
 }
 
