@@ -2,11 +2,12 @@
 > 정리 기준 2026-11-04. 남은 일은 여기 한 곳에만 모은다.
 
 ## ⓪ 다음 세션 시작점
-- **상태**: v0.7.9 커밋 `3b7b137`·PR #24 열림 · **패키징 완료** (설치본 0.7.9(23), 설치본 `--selftest` 802/802)
+- **상태**: **v0.7.9 머지·패키징 완료** (PR #24 · 설치본 0.7.9(23) · 설치본 `--selftest` 802/802) · 신규 작업 없음
   (시트 높이 적응·스크롤, 스페이드/클럽 무늬 이음매·클럽 1px 구멍) · 자체 검사 802/802 · PNG 45장
-- **기준**: worktree `crisp-knight` · 브랜치 `feat/v0.7.9-sheets-suits`(origin/main `79b40b1` 기반) · 설정 `~/Library/Application Support/MS-Solitaire/`
+- **기준**: main 체크아웃 `/Users/lee/Documents/Apps/MS-Solitaire` (`origin/main`과 동일) · 설정 `~/Library/Application Support/MS-Solitaire/`
+  - v0.7.9 작업은 worktree `crisp-knight`(`feat/v0.7.9-sheets-suits`)에서 했고, PR #24로 main에 squash 머지됨
 - **검증 명령**: `./build.sh test` (규칙 29 + 자체 검사 802) · `./build.sh shots` (45장) · `./build.sh bench`
-- **바로 할 일**: PR #24 머지 → 실제 창에서 모험 5탭 스크롤·긴 도움말·클럽 핍 확인
+- **바로 할 일**: 없음 — 새 요청부터 시작. 실제 창에서 모험 5탭 스크롤·긴 도움말·클럽 핍 확인은 사용자 판정 항목
   (패키징은 완료 — `~/Applications/MS-Solitaire.app` 0.7.9(23), 앱은 종료된 상태)
 
 ## ① 진행 중 (v0.6·v0.7 — 주간·수집)
@@ -34,7 +35,7 @@
 - [x] **v0.7.7 패키징** — 자체 검사 671/671 · PNG 45장 · `build.sh` 0.7.7(21) · 설치본 0.7.7(21) · 실제 데이터 374→59항목 확인
 - [x] **v0.7.8 시간은 첫 이동부터** — `hasStartedClock` 게이트, 배분 화면 시간 제외, 실행 취소 유지, 복원 이동 판만 이어짐, 시간 제한 변형도 첫 이동부터, 시간 타일 도움말, 검사 684/684
 - [x] **v0.7.8 패키징** — 자체 검사 684/684 · PNG 45장 · `build.sh` 0.7.8(22) · 설치본 0.7.8(22) · 설치본 `--selftest` 684/684 (실행 중 창은 재시작 후 적용)
-- [x] **v0.7.9 시트 높이·무늬 이음매** — `Metrics.sheetHeight`·4시트 스크롤·`snapshotRender` 분기·스페이드/클럽 다중 하위 경로·클럽 flare 0.035, 검사 802/802 · PNG 45장 · bench board 3.06ms · 커밋 `3b7b137` · PR #24
+- [x] **v0.7.9 시트 높이·무늬 이음매** — `Metrics.sheetHeight`·4시트 스크롤·`snapshotRender` 분기·스페이드/클럽 다중 하위 경로·클럽 flare 0.035, 검사 802/802 · PNG 45장 · bench board 3.06ms · PR #24 머지
 - [x] **v0.7.9 패키징** — `build.sh` 0.7.9(23) · 설치본 0.7.9(23) · 설치본 `--selftest` 802/802 · 실행 중이던 0.7.8 창은 정상 종료 후 교체
 - [ ] 실제 창에서 모험 시트·주간·시즌·앨범·퍼즐 확인
 - [ ] 실제 창에서 10월 30일 도전 중 상단 바·배너·⌘D 날짜 유지 확인 (v0.4.7부터 대기)
