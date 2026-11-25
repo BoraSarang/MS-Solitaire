@@ -6,6 +6,8 @@ import MSolitaireKit
 struct DailyView: View {
     @ObservedObject var controller: GameController
     @Environment(\.dismiss) private var dismiss
+    /// `ImageRenderer`는 `ScrollView` 내용을 그리지 못한다. 참고 PNG에서는 스크롤 없이 그린다.
+    @Environment(\.snapshotRender) private var snapshotRender
 
     private let gold = Color(hex: "#B8860B")
 
@@ -29,52 +31,16 @@ struct DailyView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            VStack(alignment: .leading, spacing: 14) {
-                eventCard
-                if isToday { missionCard }
-                HStack(alignment: .firstTextBaseline) {
-                    Text(L("daily.games").uppercased())
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(.secondary)
-                    Text(L("daily.history.label"))
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                        .help(L("daily.history.legend"))
-                    historyLegendDot(gold, "daily.legend.win")
-                    historyLegendDot(Palette.danger, "daily.legend.loss")
-                    historyLegendDot(Color.secondary.opacity(0.35),
-                                     "daily.legend.none")
-                    Spacer()
-                    Text(L("daily.attempts.note"))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                    failedOnlyToggle
+            if snapshotRender {
+                content
+            } else {
+                ScrollView(.vertical) {
+                    content
                 }
-                VStack(spacing: 8) {
-                    ForEach(visibleKinds, id: \.self) { kind in
-                        gameRow(kind)
-                    }
-                    if visibleKinds.isEmpty {
-                        Text(L("daily.filter.empty"))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.vertical, 10)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L("daily.range.note"))
-                    Text(L("daily.practice.note"))
-                    Text(L("daily.extras.note"))
-                }
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                .scrollIndicators(.automatic)
             }
-            .padding(.horizontal, 22)
-            .padding(.bottom, 20)
         }
-        .frame(width: 760, height: 720)
+        .frame(width: 760, height: snapshotRender ? 720 : Metrics.sheetHeight(720))
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             if !controller.canPlayDaily(day: selectedDay) {
@@ -82,6 +48,56 @@ struct DailyView: View {
             }
             controller.dailyReturnDay = nil
         }
+    }
+
+    /// 시트 본문. 창이 작으면 스크롤되고, 스냅숏에서는 그대로 한 장에 담긴다.
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            eventCard
+            if isToday { missionCard }
+            HStack(alignment: .firstTextBaseline) {
+                Text(L("daily.games").uppercased())
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(.secondary)
+                Text(L("daily.history.label"))
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+                    .help(L("daily.history.legend"))
+                historyLegendDot(gold, "daily.legend.win")
+                historyLegendDot(Palette.danger, "daily.legend.loss")
+                historyLegendDot(Color.secondary.opacity(0.35),
+                                 "daily.legend.none")
+                Spacer()
+                Text(L("daily.attempts.note"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                failedOnlyToggle
+            }
+            VStack(spacing: 8) {
+                ForEach(visibleKinds, id: \.self) { kind in
+                    gameRow(kind)
+                }
+                if visibleKinds.isEmpty {
+                    Text(L("daily.filter.empty"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 10)
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("daily.range.note"))
+                Text(L("daily.practice.note"))
+                Text(L("daily.extras.note"))
+            }
+            .font(.system(size: 9))
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 2)
+        .padding(.bottom, 16)
     }
 
     // MARK: 머리말
@@ -193,8 +209,8 @@ struct DailyView: View {
             .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, 22)
-        .padding(.top, 16)
-        .padding(.bottom, 10)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
     }
 
     private func dayStepButton(system: String, enabled: Bool,
@@ -388,7 +404,7 @@ struct DailyView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(LinearGradient(colors: [gold.opacity(0.14), gold.opacity(0.04)],
@@ -451,7 +467,7 @@ struct DailyView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(LinearGradient(colors: [Color(hex: "#2E7D4F").opacity(0.13),
@@ -529,7 +545,7 @@ struct DailyView: View {
         let active = controller.isActiveDaily(kind: kind, day: day)
 
         return HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
                     Text(L(kind.titleKey))
                         .font(.system(size: 13, weight: .semibold))
@@ -564,7 +580,7 @@ struct DailyView: View {
 
             miniCalendar(kind: kind)
 
-            VStack(alignment: .trailing, spacing: 5) {
+            VStack(alignment: .trailing, spacing: 4) {
                 HStack(spacing: 6) {
                     if let result {
                         statusChip(result)
@@ -586,7 +602,7 @@ struct DailyView: View {
             .frame(width: 148, alignment: .trailing)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.vertical, 7)
         .background(
             RoundedRectangle(cornerRadius: 10)
                 .fill(Color(nsColor: .controlBackgroundColor))

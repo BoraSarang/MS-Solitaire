@@ -15,6 +15,32 @@ enum Metrics {
     static let windowH: CGFloat = 760
     static var boardH: CGFloat { windowH - topBar - bottomBar }
     static var cardSize: CGSize { CGSize(width: cardW, height: cardH) }
+
+    /// 시트 높이. 창·화면이 작으면 그만큼 줄이고, 넘치는 내용은 시트 안에서 스크롤한다.
+    /// 시트는 부모 창의 제목 표시줄 아래에 붙고 창 아래로 넘치면 잘리므로 창 높이를 먼저 본다.
+    /// - Parameters:
+    ///   - ideal: 원래 쓰던 높이(예: 720).
+    ///   - available: 쓸 수 있는 높이. 생략하면 지금 창(없으면 화면)에서 계산한다.
+    ///   - minimum: 이보다 작게 줄이지는 않는다.
+    static func sheetHeight(_ ideal: CGFloat,
+                            available: CGFloat? = nil,
+                            minimum: CGFloat = 480) -> CGFloat {
+        var space = available
+        if space == nil {
+            // `NSApp`은 자체 검사(창 없는 실행)에서 nil이라 강제 해제하면 안 된다.
+            let app = NSApplication.shared
+            if let window = app.mainWindow, window.sheetParent == nil,
+               window.frame.height > 240 {
+                // 제목 표시줄과 시트 여백을 대략 44pt로 잡는다.
+                space = window.frame.height - 44
+            } else if let screen = NSScreen.main?.visibleFrame.height {
+                // 메뉴 막대·독·시트 여백을 대략 110pt로 잡는다.
+                space = screen - 110
+            }
+        }
+        guard let space else { return ideal }
+        return max(minimum, min(ideal, space))
+    }
 }
 
 extension Color {

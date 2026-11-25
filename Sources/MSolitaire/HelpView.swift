@@ -6,6 +6,8 @@ import MSolitaireKit
 struct HelpView: View {
     @ObservedObject var controller: GameController
     @Environment(\.dismiss) private var dismiss
+    /// `ImageRenderer`는 `ScrollView` 내용을 그리지 못한다. 참고 PNG에서는 스크롤 없이 그린다.
+    @Environment(\.snapshotRender) private var snapshotRender
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -27,6 +29,24 @@ struct HelpView: View {
                 .keyboardShortcut(.defaultAction)
             }
 
+            if snapshotRender {
+                content
+            } else {
+                ScrollView(.vertical) {
+                    content
+                }
+                .scrollIndicators(.automatic)
+            }
+        }
+        .padding(24)
+        // 스냅숏은 내용 높이에 맞춰 자른다(740에 고정하면 긴 도움말이 잘린다).
+        .frame(width: 620, height: snapshotRender ? nil : Metrics.sheetHeight(740))
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    /// 시트 본문. 창이 작으면 스크롤되고, 스냅숏에서는 그대로 한 장에 담긴다.
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 14) {
             Text(L("help.intro"))
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
@@ -90,9 +110,9 @@ struct HelpView: View {
             Text(L("help.shortcuts"))
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(24)
-        .frame(width: 620, height: 740)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 4)
     }
 }
