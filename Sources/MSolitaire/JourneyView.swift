@@ -15,32 +15,49 @@ struct JourneyView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            VStack(alignment: .leading, spacing: 14) {
-                switch tab {
-                case .weekly: weeklyTab
-                case .season: seasonTab
-                case .album: albumTab
-                case .puzzles: puzzleTab
-                case .retry: retryTab
+            // 재도전은 자체 스크롤을 쓰므로 겹치지 않게 그대로 둔다.
+            // 스냅숏(`ImageRenderer`)은 `ScrollView` 내용을 못 그려 스크롤 없이 그린다.
+            if tab == .retry || snapshotRender {
+                tabContent
+            } else {
+                ScrollView(.vertical) {
+                    tabContent
                 }
+                .scrollIndicators(.automatic)
             }
-            .padding(.horizontal, 22)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(width: 800, height: sheetHeight)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    /// 탭마다 내용 높이가 달라 빈 공간이 크게 남지 않도록 시트 높이를 맞춘다.
-    private var sheetHeight: CGFloat {
-        switch tab {
-        case .weekly: return 580
-        case .season: return 620
-        case .album: return 610
-        case .puzzles: return 720
-        case .retry: return snapshotRender ? 780 : 720
+    @ViewBuilder
+    private var tabContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch tab {
+            case .weekly: weeklyTab
+            case .season: seasonTab
+            case .album: albumTab
+            case .puzzles: puzzleTab
+            case .retry: retryTab
+            }
         }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// 탭마다 내용 높이가 달라 빈 공간이 크게 남지 않도록 시트 높이를 맞춘다.
+    /// 창이 작으면 줄이고, 남는 내용은 탭 안에서 스크롤한다.
+    private var sheetHeight: CGFloat {
+        let ideal: CGFloat
+        switch tab {
+        case .weekly: ideal = 580
+        case .season: ideal = 620
+        case .album: ideal = 610
+        case .puzzles: ideal = 720
+        case .retry: ideal = snapshotRender ? 780 : 720
+        }
+        return snapshotRender ? ideal : Metrics.sheetHeight(ideal)
     }
 
     // MARK: 머리말

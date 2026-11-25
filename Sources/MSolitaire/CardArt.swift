@@ -131,38 +131,56 @@ enum SuitArt {
 
     private static func stem(halfTop: CGFloat, halfBottom: CGFloat,
                              top: CGFloat, bottom: CGFloat,
-                             bulge: CGFloat) -> Path {
+                             bulge: CGFloat, flare: CGFloat = 0) -> Path {
         var stem = Path()
         stem.move(to: CGPoint(x: -halfTop, y: top))
         stem.addLine(to: CGPoint(x: halfTop, y: top))
-        stem.addLine(to: CGPoint(x: halfBottom, y: bottom))
+        if flare > 0 {
+            // 옆선을 바깥으로 부풀린다. 아래 원의 가장자리와 스치는 높이에서
+            // 폭이 모자라면 그 사이에 1px 흰 구멍이 남기 때문이다.
+            addQuadLines(&stem, from: CGPoint(x: halfTop, y: top),
+                         control: CGPoint(x: halfBottom + flare, y: (top + bottom) / 2),
+                         to: CGPoint(x: halfBottom, y: bottom))
+        } else {
+            stem.addLine(to: CGPoint(x: halfBottom, y: bottom))
+        }
         addQuadLines(&stem, from: CGPoint(x: halfBottom, y: bottom),
                      control: CGPoint(x: 0, y: bulge), to: CGPoint(x: -halfBottom, y: bottom))
+        if flare > 0 {
+            addQuadLines(&stem, from: CGPoint(x: -halfBottom, y: bottom),
+                         control: CGPoint(x: -(halfBottom + flare), y: (top + bottom) / 2),
+                         to: CGPoint(x: -halfTop, y: top))
+        } else {
+            stem.addLine(to: CGPoint(x: -halfTop, y: top))
+        }
         stem.closeSubpath()
         return stem
     }
 
     private static func spadePath() -> Path {
-        // 줄기 꼭대기를 머리 **안쪽**(-0.06)까지 올리고 조금 넓힌다. 예전에는
-        // 꼭대기가 0.04라 머리 아래 가장자리(가운데 0.11, 옆 0.19)보다 아래에
-        // 있어, 머리 양옆과 줄기 사이에 얇은 V자 틈이 남았다. 9·10처럼 핍이
-        // 작으면 이 틈이 "핍 아래 둥근 테두리"로 보였다.
-        spadeHead().union(stem(halfTop: 0.14, halfBottom: 0.20,
-                               top: -0.06, bottom: 0.48, bulge: 0.36))
+        // 머리와 줄기를 **한 Path의 두 하위 경로**로 넣고 한 번에 채운다.
+        // 두 도형이 넉넉히 겹치므로(줄기 꼭대기 -0.12) 이음매가 생기지 않고,
+        // 불리언 합집합과 달리 래스터화(타일·배율)에 따라 구멍이 생기지 않는다.
+        var path = spadeHead()
+        path.addPath(stem(halfTop: 0.15, halfBottom: 0.20,
+                          top: -0.12, bottom: 0.48, bulge: 0.36))
+        return path
     }
 
     private static func clubPath() -> Path {
         let r: CGFloat = 0.23
+        // 세 원과 줄기를 한 Path에 담는다. 모두 같은 방향(시계)으로 감기므로
+        // 0이 아닌 채움 규칙에서 겹친 부분이 그대로 채워진다(합집합과 같은 결과).
         var path = Path()
         for (dx, dy) in [(0.0, -0.21), (-0.27, 0.10), (0.27, 0.10)] {
-            let circle = polygonCircle(cx: dx, cy: dy, r: r)
-            path = path.isEmpty ? circle : path.union(circle)
+            path.addPath(polygonCircle(cx: dx, cy: dy, r: r))
         }
-        // 줄기 꼭대기를 0으로 올려 세 원의 가운데까지 채운다. 예전 0.06에서는
-        // 위 원(아래끝 0.02)과 줄기 사이에 0.04짜리 틈이 남아 클럽 가운데에
-        // 흰 홈이 생겼다(합집합이 구멍 있는 두 하위 경로가 됨).
-        return path.union(stem(halfTop: 0.10, halfBottom: 0.19,
-                               top: 0.0, bottom: 0.48, bulge: 0.37))
+        // 줄기 꼭대기를 위 원 안쪽(-0.06)까지 올리고, 옆선은 살짝 부풀린다.
+        // 아래 두 원의 가장자리는 y≈0.31에서 줄기 변과 스치는데, 곧은 변이면
+        // 그 사이에 0.5px도 안 되는 틈이 남아 확대 화면에서 1px 흰 구멍이 된다.
+        path.addPath(stem(halfTop: 0.15, halfBottom: 0.20,
+                          top: -0.06, bottom: 0.48, bulge: 0.37, flare: 0.035))
+        return path
     }
 }
 
