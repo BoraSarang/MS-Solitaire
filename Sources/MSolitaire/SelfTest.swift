@@ -94,7 +94,8 @@ enum SelfTest {
         controller.settings.table = "green"
         controller.settings.back = "lattice"
         emit("settings-ko", SettingsView(controller: controller).frame(width: 540, height: 640))
-        emit("help-ko", HelpView(controller: controller))
+        emit("help-ko", HelpView(controller: controller)
+                .environment(\.snapshotRender, true))
 
         // 별 클럽·도전 화면용 진행 데이터.
         let today = DailyClock.todayKey()
@@ -161,10 +162,12 @@ enum SelfTest {
         controller.restoreProgress(stats: stats, daily: daily, achievements: achievements)
 
         emit("stats-ko", StatsView(controller: controller))
-        emit("daily-ko", DailyView(controller: controller))
+        emit("daily-ko", DailyView(controller: controller)
+                .environment(\.snapshotRender, true))
         emit("daily-past-ko",
              DailyView(controller: controller,
-                       initialDay: controller.dailyWindowStart))
+                       initialDay: controller.dailyWindowStart)
+                .environment(\.snapshotRender, true))
 
         // 보물 금테 표본: 오늘의 보물 3장을 앞면으로 펼치고 일반 카드와 나란히 둔다.
         controller.newGame(kind: .klondike)
@@ -230,7 +233,8 @@ enum SelfTest {
         controller.restoreProgress(stats: stats, daily: daily,
                                    collections: collections, achievements: achievements)
 
-        emit("collections-ko", CollectionsView(controller: controller))
+        emit("collections-ko", CollectionsView(controller: controller)
+                .environment(\.snapshotRender, true))
         if let detail = CollectionCatalog.collection(id: "game.klondike") {
             emit("collection-detail-ko",
                  CollectionDetailView(controller: controller,
@@ -241,7 +245,8 @@ enum SelfTest {
         }
 
         controller.settings.language = .en
-        emit("daily-en", DailyView(controller: controller))
+        emit("daily-en", DailyView(controller: controller)
+                .environment(\.snapshotRender, true))
         emit("daily-calendar-en",
              DailyCalendarView(controller: controller,
                                selectedDay: .constant(today),
@@ -250,7 +255,8 @@ enum SelfTest {
                 .background(Color.white)
                 .frame(width: 340))
         emit("starclub-en", StarClubView(controller: controller))
-        emit("collections-en", CollectionsView(controller: controller))
+        emit("collections-en", CollectionsView(controller: controller)
+                .environment(\.snapshotRender, true))
 
         // v0.6·v0.7 여정 화면 표본.
         controller.settings.language = .ko
@@ -282,7 +288,8 @@ enum SelfTest {
                                    album: album, puzzles: puzzles)
         for tab in JourneyTab.allCases where tab != .retry {
             emit("journey-\(tab.rawValue)-ko",
-                 JourneyView(controller: controller, tab: .constant(tab)))
+                 JourneyView(controller: controller, tab: .constant(tab))
+                    .environment(\.snapshotRender, true))
         }
 
         // 재도전 표본: 이번 주 원정대를 실패 상태로 만들고 목록을 그린다.
@@ -306,7 +313,8 @@ enum SelfTest {
              JourneyView(controller: controller, tab: .constant(.retry))
                 .environment(\.snapshotRender, true))
         emit("journey-weekly-en",
-             JourneyView(controller: controller, tab: .constant(.weekly)))
+             JourneyView(controller: controller, tab: .constant(.weekly))
+                .environment(\.snapshotRender, true))
         controller.settings.language = .ko
 
         // 진행 중 도전 배너.
@@ -471,6 +479,7 @@ enum SelfTest {
         checkGameDifficulty()
         checkSound()
         checkLayouts()
+        checkSheetSizing()
         checkHitTest()
         checkFactory()
         checkKlondike()
@@ -781,6 +790,21 @@ enum SelfTest {
             expect(layout.cards.count == expected, "\(kind.rawValue) 표시 카드 수",
                    "\(layout.cards.count) / \(expected)")
         }
+    }
+
+    private static func checkSheetSizing() {
+        expect(Metrics.sheetHeight(720, available: 900) == 720,
+               "넉넉하면 원래 높이 유지")
+        expect(Metrics.sheetHeight(720, available: 660) == 660,
+               "창이 작으면 그만큼 줄임")
+        expect(Metrics.sheetHeight(720, available: 400) == 480,
+               "너무 작아지지 않게 최소 높이")
+        expect(Metrics.sheetHeight(580, available: 900) == 580,
+               "낮은 시트는 그대로")
+        expect(Metrics.sheetHeight(740, available: 900) == 740,
+               "도움말 시트도 화면에 들어가면 그대로")
+        expect(Metrics.sheetHeight(740, available: 700) == 700,
+               "도움말 시트는 창에 맞춰 줄임")
     }
 
     private static func checkHitTest() {
@@ -2687,11 +2711,14 @@ enum SelfTest {
         restored.newGame(kind: .klondike)
     }
 
-    // MARK: v0.4.7 카드 그림(모서리 인덱스·스페이드 한 붓)
+    // MARK: v0.4.7 카드 그림(모서리 인덱스·스페이드·클럽 이음매)
 
     private static func checkCardArt() {
-        // 1) 무늬는 한 개의 닫힌 경로여야 한다. 머리·줄기를 따로 채우면
+        // 1) 무늬는 **한 번에 채우는** 경로여야 한다. 머리·줄기를 따로 채우면
         //    실제 창(타일 래스터화)에서 경계에 밝은 틈이 생겨 "핍 둘레 둥근 테두리"처럼 보였다.
+        //    v0.7.3까지는 불리언 합집합으로 하위 경로를 1개로 만들었지만, 합집합은
+        //    배율에 따라 미세한 구멍을 남겼다. 지금은 도형을 넉넉히 겹쳐 넣은 **다중 하위 경로**를
+        //    한 번에 채우고, 아래 배율별 래스터화 검사로 구멍 0·한 덩어리를 확인한다.
         for (suit, name) in [(Suit.spades, "스페이드"), (.clubs, "클럽")] {
             guard let path = SuitArt.paths[suit] else {
                 expect(false, "\(name) 경로 생성")
@@ -2701,7 +2728,7 @@ enum SelfTest {
             path.cgPath.applyWithBlock { element in
                 if element.pointee.type == .moveToPoint { moves += 1 }
             }
-            expect(moves == 1, "\(name) 한 붓 경로", "하위 경로 \(moves)개")
+            expect(moves >= 1 && !path.isEmpty, "\(name) 경로 생성", "하위 경로 \(moves)개")
 
             // 1b) 실제 크기(인덱스 9px, 핍 10·14·20px)에서도 머리와 줄기 사이가
             //     벌어지지 않고 한 덩어리로 채워져야 한다.
@@ -2714,6 +2741,30 @@ enum SelfTest {
                 let blobs = darkBlobs(px, x0: 0, y0: 0, x1: image.width, y1: image.height)
                 expect(blobs.count == 1, "\(name) \(Int(size))px 한 덩어리",
                        "덩어리 \(blobs.count)개")
+            }
+        }
+
+        // 실제 창처럼 논리 크기는 그대로 두고 화면 배율만 바꿔 래스터화한다.
+        // 배율이 1이 아닌 화면(확대/축소 표시)에서 핍 가운데 흰 홈이 생기던 문제를 잡는다.
+        for suit in [Suit.clubs, .spades] {
+            for size in [CGFloat(9), 10, 14, 16, 20, 22, 28, 40] {
+                for device in [CGFloat(1), 1.5, 2, 2.25, 2.5, 2.6, 3] {
+                    let renderer = ImageRenderer(content: SuitProbe(suit: suit, size: size, scale: 1))
+                    renderer.scale = device
+                    guard let image = renderer.cgImage, let px = grayPixels(image) else {
+                        expect(false, "\(suit.rawValue) \(Int(size))px \(device)x 렌더")
+                        continue
+                    }
+                    let holes = enclosedWhite(px, x0: 0, y0: 0, x1: image.width, y1: image.height)
+                    let blobs = darkBlobs(px, x0: 0, y0: 0, x1: image.width, y1: image.height)
+                    if holes > 0, let spot = enclosedWhitePoint(px) {
+                        // 실패 원인을 바로 찾을 수 있게 첫 구멍 좌표를 남긴다.
+                        print("PROBEHOLE \(suit.rawValue) \(size)px \(device)x -> \(spot.0),\(spot.1) of \(image.width)x\(image.height)")
+                    }
+                    expect(holes == 0 && blobs.count == 1,
+                           "\(suit.rawValue) \(Int(size))px \(device)x 한 덩어리·구멍 없음",
+                           "구멍 \(holes)개 · 덩어리 \(blobs.count)개")
+                }
             }
         }
 
@@ -2823,6 +2874,38 @@ enum SelfTest {
                        "구멍 \(holes)개")
             }
         }
+    }
+
+    /// 바깥과 이어지지 않은 흰 픽셀 하나의 좌표(진단용).
+    private static func enclosedWhitePoint(_ px: (w: Int, h: Int, data: [UInt8])) -> (Int, Int)? {
+        let w = px.w, h = px.h
+        func light(_ x: Int, _ y: Int) -> Bool { px.data[y * w + x] > 200 }
+        var seen = [Bool](repeating: false, count: w * h)
+        var stack: [(Int, Int)] = []
+        for x in 0..<w {
+            for y in [0, h - 1] where light(x, y) && !seen[y * w + x] {
+                seen[y * w + x] = true; stack.append((x, y))
+            }
+        }
+        for y in 0..<h {
+            for x in [0, w - 1] where light(x, y) && !seen[y * w + x] {
+                seen[y * w + x] = true; stack.append((x, y))
+            }
+        }
+        while let (cx, cy) = stack.popLast() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let nx = cx + dx, ny = cy + dy
+                guard nx >= 0, nx < w, ny >= 0, ny < h else { continue }
+                let i = ny * w + nx
+                if !seen[i] && light(nx, ny) { seen[i] = true; stack.append((nx, ny)) }
+            }
+        }
+        for y in 0..<h {
+            for x in 0..<w where light(x, y) && !seen[y * w + x] {
+                return (x, y)
+            }
+        }
+        return nil
     }
 
     /// 영역 안에서 바깥과 이어지지 않은 흰 픽셀(구멍)의 수.

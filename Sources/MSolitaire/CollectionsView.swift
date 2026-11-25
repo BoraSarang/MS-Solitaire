@@ -6,6 +6,8 @@ import MSolitaireKit
 struct CollectionsView: View {
     @ObservedObject var controller: GameController
     @Environment(\.dismiss) private var dismiss
+    /// `ImageRenderer`는 `ScrollView` 내용을 그리지 못한다. 참고 PNG에서는 스크롤 없이 그린다.
+    @Environment(\.snapshotRender) private var snapshotRender
 
     @State private var selected: String?
 
@@ -18,10 +20,17 @@ struct CollectionsView: View {
                                      onClose: { dismiss() })
             } else {
                 header
-                overview
+                if snapshotRender {
+                    overview
+                } else {
+                    ScrollView(.vertical) {
+                        overview
+                    }
+                    .scrollIndicators(.automatic)
+                }
             }
         }
-        .frame(width: 920, height: 720)
+        .frame(width: 920, height: snapshotRender ? 720 : Metrics.sheetHeight(720))
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             if selected == nil {
