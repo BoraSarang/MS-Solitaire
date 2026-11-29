@@ -2924,6 +2924,41 @@ enum SelfTest {
                        "구멍 \(holes)개")
             }
         }
+
+        // 7) 4♦ 실제 카드: 핍의 **아래-안쪽 변 밖**에 잉크가 남으면 안 된다.
+        //    실제 창에서 상단 두 핍의 안쪽(카드 중심 쪽) 아래 모서리에 세로 막대가
+        //    붙었다. 여분 잉크는 핍 bbox를 0.5pt 넘어 x·y 37.5까지 차 있었고,
+        //    위는 꼭짓점에서 45° 쐐기로 벌어졌다. 핍별 fill을 한 Path로 합친 뒤에도
+        //    같은 형태가 나오지 않는지, 마름모 아래-오른쪽 변에서 1.2pt 이상 떨어진
+        //    어두운 픽셀을 직접 센다. 배율에는 실제 창 경로(보드 1.375 × 2x)를 넣는다.
+        let four = CGRect(x: 0, y: 0, width: Metrics.cardW, height: Metrics.cardH)
+        let fourLayout = pipLayout(rank: .four, in: four)
+        for device in [CGFloat(1), 1.375, 2, 2.75] {
+            let renderer = ImageRenderer(content: CardFaceProbe(rank: .four, suit: .diamonds, scale: 1))
+            renderer.scale = device
+            guard let image = renderer.cgImage, let px = grayPixels(image) else {
+                expect(false, "4♦ 카드 \(device)x 렌더")
+                continue
+            }
+            let u = CGFloat(image.width) / Metrics.cardW
+            let half = fourLayout.size / 2
+            var stray = 0
+            for center in fourLayout.centers where center.y < Metrics.cardH / 2 {
+                let y0 = Int(((center.y + 2) * u).rounded())
+                let y1 = Int(((center.y + half + 1) * u).rounded())
+                for y in y0...max(y0, y1) where y >= 0 && y < px.h {
+                    // 아래-오른쪽 변: x = cx + half - (y - cy). 변에서 1.2pt 밖만 본다.
+                    let edge = center.x + half - (CGFloat(y) / u - center.y)
+                    let x0 = max(0, Int(((edge + 1.2) * u).rounded()))
+                    let x1 = min(px.w, Int(((center.x + half + 2) * u).rounded()))
+                    guard x0 < x1 else { continue }
+                    for x in x0..<x1 where px.data[y * px.w + x] < 100 {
+                        stray += 1
+                    }
+                }
+            }
+            expect(stray == 0, "4♦ \(device)x 핍 아래-안쪽 잉크 없음", "잉여 픽셀 \(stray)개")
+        }
     }
 
     /// 바깥과 이어지지 않은 흰 픽셀 하나의 좌표(진단용).
