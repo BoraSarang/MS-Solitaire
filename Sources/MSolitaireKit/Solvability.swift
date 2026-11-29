@@ -11,12 +11,45 @@ public struct SolveReport: Sendable {
     public let nodes: Int
     public let depth: Int
     public let elapsed: TimeInterval
+    /// 승리까지의 수. 솔버가 이동 기록을 내보내지 않는 게임은 빈 배열이다.
+    public let steps: [SolverStep]
 
-    public init(solved: Bool, nodes: Int, depth: Int, elapsed: TimeInterval) {
+    public init(solved: Bool, nodes: Int, depth: Int, elapsed: TimeInterval,
+                steps: [SolverStep] = []) {
         self.solved = solved
         self.nodes = nodes
         self.depth = depth
         self.elapsed = elapsed
+        self.steps = steps
+    }
+}
+
+/// 솔버가 찾은 한 수. 실제 엔진으로 그대로 재생할 수 있도록 화면과 무관한
+/// 더미 인덱스만 담는다.
+public struct SolverStep: Sendable, Hashable, CustomStringConvertible {
+    public enum Kind: Sendable, Hashable {
+        case draw
+        case recycle
+        case wasteToFoundation(foundation: Int)
+        case wasteToColumn(column: Int)
+        case columnToFoundation(column: Int, foundation: Int)
+        case columnToColumn(from: Int, count: Int, to: Int)
+    }
+
+    public let kind: Kind
+
+    public init(_ kind: Kind) { self.kind = kind }
+
+    public var description: String {
+        switch kind {
+        case .draw: return "draw"
+        case .recycle: return "recycle"
+        case .wasteToFoundation(let f): return "waste→foundation[\(f)]"
+        case .wasteToColumn(let c): return "waste→column[\(c)]"
+        case .columnToFoundation(let c, let f): return "column[\(c)]→foundation[\(f)]"
+        case .columnToColumn(let from, let count, let to):
+            return "column[\(from)]×\(count)→column[\(to)]"
+        }
     }
 }
 
@@ -53,6 +86,27 @@ public enum Solvability {
         return SolveReport(solved: solved, nodes: nodes, depth: depth,
                            elapsed: Date().timeIntervalSince(begin))
     }
+
+    /// `solve`와 같지만 승리까지의 이동을 함께 돌려준다.
+    /// 현재는 클론다이크만 이동 기록을 지원한다.
+    /// `depthPenalty`는 탐색 우선순위에서 수 길이를 얼마나 깎을지다.
+    /// 0이면 기존 점수만 쓰고, 크게 잡으면 짧은 경로를 먼저 찾는다.
+    public static func solveWithSteps(kind: GameKind, seed: UInt64,
+                                      options: GameOptions = .standard,
+                                      nodeLimit: Int = defaultNodeLimit,
+                                      depthPenalty: Int = 0) -> SolveReport {
+        guard kind == .klondike else {
+            return solve(kind: kind, seed: seed, options: options, nodeLimit: nodeLimit)
+        }
+        let begin = Date()
+        let result = KlondikeSolver(seed: seed, options: options,
+                                    nodeLimit: nodeLimit, recordSteps: true,
+                                    depthPenalty: depthPenalty).run()
+        return SolveReport(solved: result.solved, nodes: result.nodes,
+                           depth: result.depth,
+                           elapsed: Date().timeIntervalSince(begin),
+                           steps: result.steps)
+    }
 }
 
 // MARK: - 공통 카드 표현
@@ -71,6 +125,14 @@ private struct SearchResult {
     let solved: Bool
     let nodes: Int
     let depth: Int
+    var steps: [SolverStep] = []
+
+    init(solved: Bool, nodes: Int, depth: Int, steps: [SolverStep] = []) {
+        self.solved = solved
+        self.nodes = nodes
+        self.depth = depth
+        self.steps = steps
+    }
 }
 
 /// 점수 내림차순 최대 힙. 베스트퍼스트 탐색에 쓴다.
@@ -756,14 +818,23 @@ private final class KlondikeSolver {
     private let seed: UInt64
     private let drawCount: Int
     private let nodeLimit: Int
+    /// 승리 경로를 뽑을지. 감사 기본 경로에서는 끄고, 재생 검증에서만 켠다.
+    private let recordSteps: Bool
+    /// 우선순위에서 수 한 개당 깎는 점수. 0이면 기존(파운데이션 우선) 그대로.
+    private let depthPenalty: Int
     private var nodes = 0
     private var visited: Set<State> = []
     private var bestDepth = 0
+    /// `recordSteps`일 때만 채운다. 상태 → (부모 상태, 그 상태로 온 수).
+    private var parents: [State: (parent: State, step: SolverStep.Kind)] = [:]
 
-    init(seed: UInt64, options: GameOptions, nodeLimit: Int) {
+    init(seed: UInt64, options: GameOptions, nodeLimit: Int,
+         recordSteps: Bool = false, depthPenalty: Int = 0) {
         self.seed = seed
         self.drawCount = options.klondikeDraw == 3 ? 3 : 1
         self.nodeLimit = nodeLimit
+        self.recordSteps = recordSteps
+        self.depthPenalty = depthPenalty
     }
 
     func run() -> SearchResult {
@@ -781,41 +852,60 @@ private final class KlondikeSolver {
         let stock = Array(deck[index...])
         let initial = State(columns: columns, hidden: hidden, stock: stock,
                             waste: [], foundations: Array(repeating: 0, count: 4))
-        if bestFirst(initial) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+        if let steps = bestFirst(initial) {
+            return SearchResult(solved: true, nodes: nodes, depth: bestDepth,
+                                steps: steps)
         }
         visited.reserveCapacity(min(nodeLimit, 120_000))
-        let solved = dfs(initial, depth: 0)
-        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth)
+        var steps: [SolverStep.Kind] = []
+        let solved = dfs(initial, depth: 0, steps: &steps)
+        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth,
+                            steps: solved ? steps.map(SolverStep.init) : [])
     }
 
-    private func bestFirst(_ initial: State) -> Bool {
-        var heap = MaxHeap<State>()
+    /// 성공하면 승리 경로(기록을 켠 경우)를, 실패하면 nil을 돌려준다.
+    private func bestFirst(_ initial: State) -> [SolverStep]? {
+        var heap = MaxHeap<(state: State, depth: Int)>()
         var seen: Set<State> = [initial]
-        heap.push(initial, score: evaluate(initial))
+        heap.push((initial, 0), score: evaluate(initial))
         var expanded = 0
         while !heap.isEmpty {
-            guard let state = heap.pop() else { break }
+            guard let (state, depth) = heap.pop() else { break }
             expanded += 1
             nodes += 1
-            if expanded > nodeLimit { return false }
+            if expanded > nodeLimit { return nil }
             if isWon(state) {
                 bestDepth = max(bestDepth, expanded)
-                return true
+                return path(to: state, from: initial)
             }
-            for move in candidateMoves(state) {
+            for (_, step) in candidateMoves(state) {
                 var next = state
-                move.apply(&next)
+                apply(step, to: &next)
+                guard seen.insert(next).inserted else { continue }
+                if recordSteps { parents[next] = (state, step) }
                 if isWon(next) {
                     bestDepth = max(bestDepth, expanded)
-                    return true
+                    return path(to: next, from: initial)
                 }
-                if seen.insert(next).inserted {
-                    heap.push(next, score: evaluate(next))
-                }
+                let nextDepth = depth + 1
+                heap.push((next, nextDepth),
+                          score: evaluate(next) - depthPenalty * nextDepth)
             }
         }
-        return false
+        return nil
+    }
+
+    /// 부모 사슬을 따라 승리 상태에서 초기 상태까지 거슬러 올라간다.
+    private func path(to goal: State, from initial: State) -> [SolverStep] {
+        guard recordSteps else { return [] }
+        var steps: [SolverStep] = []
+        var cursor = goal
+        while cursor != initial {
+            guard let entry = parents[cursor] else { return [] }
+            steps.append(SolverStep(entry.step))
+            cursor = entry.parent
+        }
+        return steps.reversed()
     }
 
     private func evaluate(_ state: State) -> Int {
@@ -846,7 +936,8 @@ private final class KlondikeSolver {
         max(0, state.columns[column].count - Int(state.hidden[column]))
     }
 
-    private func dfs(_ state: State, depth: Int) -> Bool {
+    private func dfs(_ state: State, depth: Int,
+                     steps: inout [SolverStep.Kind]) -> Bool {
         if isWon(state) {
             bestDepth = max(bestDepth, depth)
             return true
@@ -859,32 +950,55 @@ private final class KlondikeSolver {
 
         for move in candidateMoves(state) {
             var next = state
-            move.apply(&next)
-            if dfs(next, depth: depth + 1) { return true }
+            apply(move.step, to: &next)
+            steps.append(move.step)
+            if dfs(next, depth: depth + 1, steps: &steps) { return true }
+            steps.removeLast()
         }
         return false
     }
 
-    private func candidateMoves(_ state: State) -> [(score: Int, apply: (inout State) -> Void)] {
-        var moves: [(score: Int, apply: (inout State) -> Void)] = []
+    /// 솔버 상태에 한 수를 적용한다. 실제 엔진과 같은 규칙을 따른다.
+    private func apply(_ step: SolverStep.Kind, to state: inout State) {
+        switch step {
+        case .draw:
+            let take = min(drawCount, state.stock.count)
+            let drawn = Array(state.stock.suffix(take))
+            state.stock.removeLast(take)
+            state.waste.append(contentsOf: drawn)
+        case .recycle:
+            state.stock = state.waste.reversed()
+            state.waste = []
+        case .wasteToFoundation(let foundation):
+            state.waste.removeLast()
+            state.foundations[foundation] += 1
+        case .wasteToColumn(let column):
+            state.columns[column].append(state.waste.removeLast())
+        case .columnToFoundation(let column, let foundation):
+            state.columns[column].removeLast()
+            state.foundations[foundation] += 1
+        case .columnToColumn(let from, let count, let to):
+            let run = Array(state.columns[from].suffix(count))
+            state.columns[from].removeLast(count)
+            state.columns[to].append(contentsOf: run)
+            flipIfNeeded(&state, column: from)
+        }
+    }
+
+    private func candidateMoves(_ state: State) -> [(score: Int, step: SolverStep.Kind)] {
+        var moves: [(score: Int, step: SolverStep.Kind)] = []
 
         // 1) 파운데이션.
         for c in 0..<7 {
             guard let top = state.columns[c].last else { continue }
             let suit = cardSuit(top)
             guard Int(state.foundations[suit]) + 1 == cardRank(top) else { continue }
-            moves.append((1000, { next in
-                next.columns[c].removeLast()
-                next.foundations[suit] += 1
-            }))
+            moves.append((1000, .columnToFoundation(column: c, foundation: suit)))
         }
         if let top = state.waste.last {
             let suit = cardSuit(top)
             if Int(state.foundations[suit]) + 1 == cardRank(top) {
-                moves.append((990, { next in
-                    _ = next.waste.popLast()
-                    next.foundations[suit] += 1
-                }))
+                moves.append((990, .wasteToFoundation(foundation: suit)))
             }
         }
 
@@ -893,10 +1007,7 @@ private final class KlondikeSolver {
             for c in 0..<7 {
                 guard canPlace(top, on: state.columns[c]) else { continue }
                 let score = state.columns[c].isEmpty ? 250 : 300
-                moves.append((score, { next in
-                    _ = next.waste.popLast()
-                    next.columns[c].append(top)
-                }))
+                moves.append((score, .wasteToColumn(column: c)))
             }
         }
 
@@ -918,29 +1029,16 @@ private final class KlondikeSolver {
                     let reveal = state.hidden[from] > 0 && k == visible
                     let empty = state.columns[to].isEmpty
                     let score = (reveal ? 600 : 0) + (empty ? 100 : 0) + k
-                    moves.append((score, { next in
-                        let run = Array(next.columns[from].suffix(k))
-                        next.columns[from].removeLast(k)
-                        next.columns[to].append(contentsOf: run)
-                        self.flipIfNeeded(&next, column: from)
-                    }))
+                    moves.append((score, .columnToColumn(from: from, count: k, to: to)))
                 }
             }
         }
 
         // 4) 스톡.
         if !state.stock.isEmpty {
-            moves.append((30, { next in
-                let take = min(self.drawCount, next.stock.count)
-                let drawn = Array(next.stock.suffix(take))
-                next.stock.removeLast(take)
-                next.waste.append(contentsOf: drawn)
-            }))
+            moves.append((30, .draw))
         } else if !state.waste.isEmpty {
-            moves.append((20, { next in
-                next.stock = next.waste.reversed()
-                next.waste = []
-            }))
+            moves.append((20, .recycle))
         }
         moves.sort { $0.score > $1.score }
         return moves

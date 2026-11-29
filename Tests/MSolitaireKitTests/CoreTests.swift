@@ -401,6 +401,62 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(replacement.solved, "교체 시드는 실제 규칙으로 풀린다")
     }
 
+    func testKlondikeSolverPathReplaysOnEngine() {
+        // 퍼즐 감사가 쓰는 경로를 실제 엔진에 재생해 승리·이동 수가 맞는지 본다.
+        // game.klondike#1 시드(3장 드로우)이며 감사와 같은 감점 100을 쓴다.
+        let seed: UInt64 = 6_535_465_206_573_993_315
+        let options = GameOptions(klondikeDraw: 3)
+        let report = Solvability.solveWithSteps(kind: .klondike, seed: seed,
+                                                options: options,
+                                                nodeLimit: 20_000,
+                                                depthPenalty: 100)
+        XCTAssertTrue(report.solved)
+        XCTAssertFalse(report.steps.isEmpty)
+
+        let game = GameFactory.make(kind: .klondike, seed: seed, options: options)
+        let stock = PileID(.stock, 0)
+        let waste = PileID(.waste, 0)
+        var failure: String?
+        for (index, step) in report.steps.enumerated() {
+            let ok: Bool
+            switch step.kind {
+            case .draw:
+                ok = !game.pile(stock).isEmpty
+                if ok { game.drawFromStock() }
+            case .recycle:
+                ok = game.pile(stock).isEmpty && !game.pile(waste).isEmpty
+                if ok { game.drawFromStock() }
+            case .wasteToFoundation(let foundation):
+                ok = !game.pile(waste).isEmpty
+                    && game.performMove(from: waste, at: game.pile(waste).count - 1,
+                                        to: PileID(.foundation, foundation))
+            case .wasteToColumn(let column):
+                ok = !game.pile(waste).isEmpty
+                    && game.performMove(from: waste, at: game.pile(waste).count - 1,
+                                        to: PileID(.tableau, column))
+            case .columnToFoundation(let column, let foundation):
+                let pile = game.pile(PileID(.tableau, column))
+                ok = !pile.isEmpty
+                    && game.performMove(from: PileID(.tableau, column),
+                                        at: pile.count - 1,
+                                        to: PileID(.foundation, foundation))
+            case .columnToColumn(let from, let count, let to):
+                let size = game.pile(PileID(.tableau, from)).count
+                ok = size >= count
+                    && game.performMove(from: PileID(.tableau, from),
+                                        at: size - count,
+                                        to: PileID(.tableau, to))
+            }
+            if !ok {
+                failure = "step \(index + 1)/\(report.steps.count) \(step)"
+                break
+            }
+        }
+        XCTAssertNil(failure)
+        XCTAssertEqual(game.status, .won)
+        XCTAssertEqual(game.moves, report.steps.count)
+    }
+
     func testFactoryMakesEveryGame() {
         for kind in GameKind.allCases {
             let game = GameFactory.make(kind: kind, seed: 2026)
