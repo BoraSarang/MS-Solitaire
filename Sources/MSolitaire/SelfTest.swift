@@ -2054,14 +2054,39 @@ enum SelfTest {
                                        weekStart: weekStart, today: today)
 
         expect(items.count == 8, "재도전 항목 8개", "\(items.count)")
-        expect(items.filter {
-            $0.status == .failed && !$0.expired && !$0.isPracticeOnly
-        }.count == 3, "미해결 실패 3개")
-        expect(items.filter {
-            $0.status == .partial && !$0.expired && !$0.isPracticeOnly
-        }.count == 2, "미해결 부분 2개")
-        expect(items.filter { $0.isPracticeOnly }.count == 3, "오늘 연습 3개")
-        expect(items.filter { $0.expired }.isEmpty, "만료 항목 없음")
+
+        // 화면 숫자는 모두 같은 목록에서 나온다. 분류가 겹치지 않으므로
+        // 버킷 합·모드 칩 합·상태 칩 합이 총계와 같아야 한다.
+        let retrySummary = RetrySummary(items: items)
+        expect(retrySummary.total == 8, "요약 총계 8", "\(retrySummary.total)")
+        expect(retrySummary.count(.failed) == 3, "미해결 실패 3개",
+               "\(retrySummary.count(.failed))")
+        expect(retrySummary.count(.partial) == 2, "미해결 부분 2개",
+               "\(retrySummary.count(.partial))")
+        expect(retrySummary.count(.practice) == 3, "오늘 연습 3개",
+               "\(retrySummary.count(.practice))")
+        expect(retrySummary.count(.expired) == 0, "만료 항목 없음",
+               "\(retrySummary.count(.expired))")
+        expect(RetryBucket.allCases.reduce(0) { $0 + retrySummary.count($1) }
+               == retrySummary.total, "버킷 합 = 총계")
+        expect(RetryStatusFilter.allCases
+               .filter { $0 != .all }
+               .reduce(0) { $0 + retrySummary.count(for: $1) } == retrySummary.total,
+               "상태 칩 합 = 총계")
+        expect(RetryModeFilter.allCases
+               .filter { $0 != .all }
+               .reduce(0) { $0 + retrySummary.count(for: $1) } == retrySummary.total,
+               "모드 칩 합 = 총계")
+        for filter in RetryModeFilter.allCases {
+            expect(retrySummary.count(for: filter)
+                   == items.filter(filter.matches).count,
+                   "모드 칩 \(filter.rawValue) = 목록 행 수")
+        }
+        for filter in RetryStatusFilter.allCases {
+            expect(retrySummary.count(for: filter)
+                   == items.filter(filter.matches).count,
+                   "상태 칩 \(filter.rawValue) = 목록 행 수")
+        }
 
         let todayDaily = items.first {
             $0.mode == .daily && $0.day == today && $0.kind == .klondike
