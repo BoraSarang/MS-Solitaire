@@ -562,6 +562,8 @@
 "retry.filter.weekly" = "Weekly";
 "retry.filter.failed" = "Failed";
 "retry.filter.partial" = "Partial";
+"retry.filter.practice" = "Practice";
+"retry.filter.expired" = "Expired";
 "retry.group.ready" = "Ready to retry";
 "retry.group.todayPractice" = "Today · practice (record locked)";
 "retry.group.pastPractice" = "Earlier dates · practice retry";

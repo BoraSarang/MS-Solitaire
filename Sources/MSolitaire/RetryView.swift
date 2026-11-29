@@ -18,46 +18,6 @@ extension EnvironmentValues {
     }
 }
 
-// MARK: - 필터
-
-enum RetryModeFilter: String, CaseIterable, Identifiable {
-    case all
-    case daily
-    case collections
-    case puzzles
-    case weekly
-
-    var id: String { rawValue }
-    var titleKey: String { "retry.filter.\(rawValue)" }
-
-    func matches(_ item: RetryItem) -> Bool {
-        switch self {
-        case .all: return true
-        case .daily: return item.mode == .daily || item.mode == .event
-        case .collections: return item.mode == .collection
-        case .puzzles: return item.mode == .puzzle
-        case .weekly: return item.mode == .weekly
-        }
-    }
-}
-
-enum RetryStatusFilter: String, CaseIterable, Identifiable {
-    case all
-    case failed
-    case partial
-
-    var id: String { rawValue }
-    var titleKey: String { "retry.filter.\(rawValue)" }
-
-    func matches(_ item: RetryItem) -> Bool {
-        switch self {
-        case .all: return true
-        case .failed: return item.status == .failed
-        case .partial: return item.status == .partial
-        }
-    }
-}
-
 // MARK: - 탭 내용
 
 struct RetryBoard: View {
@@ -66,7 +26,7 @@ struct RetryBoard: View {
     @Environment(\.snapshotRender) private var snapshotRender
 
     @State private var modeFilter: RetryModeFilter = .all
-    @State private var statusFilter: RetryStatusFilter = .failed
+    @State private var statusFilter: RetryStatusFilter = .all
     @State private var pending: RetryItem?
     @State private var showConfirm = false
 
@@ -78,25 +38,10 @@ struct RetryBoard: View {
         var id: String { group.id }
     }
 
-    /// 미해결 수는 기록을 바꿀 수 있는 항목만 센다.
-    private func failedCount(_ items: [RetryItem]) -> Int {
-        items.filter { $0.status == .failed && !$0.expired && !$0.isPracticeOnly }.count
-    }
-    private func partialCount(_ items: [RetryItem]) -> Int {
-        items.filter { $0.status == .partial && !$0.expired && !$0.isPracticeOnly }.count
-    }
-    private func practiceCount(_ items: [RetryItem]) -> Int {
-        items.filter { $0.isPracticeOnly && !$0.expired }.count
-    }
-    private func expiredCount(_ items: [RetryItem]) -> Int {
-        items.filter { $0.expired }.count
-    }
-    /// 연습 항목은 상태 필터와 상관없이 항상 보여 준다.
+    /// 연습·만료도 목록의 한 줄이므로 숫자에서 빼지 않는다. 분류가 겹치지 않아
+    /// 헤더 합계·모드 칩·상태 칩·목록 행 수가 모두 같은 값을 가리킨다.
     private func visibleItems(_ items: [RetryItem]) -> [RetryItem] {
-        items.filter {
-            modeFilter.matches($0)
-                && ($0.isPracticeOnly || statusFilter.matches($0))
-        }
+        items.filter { modeFilter.matches($0) && statusFilter.matches($0) }
     }
     private func grouped(_ items: [RetryItem]) -> [Section] {
         RetryGroup.allCases.compactMap { group in
@@ -107,10 +52,11 @@ struct RetryBoard: View {
 
     var body: some View {
         let items = controller.retryItems
+        let summary = RetrySummary(items: items)
         let filtered = visibleItems(items)
         VStack(alignment: .leading, spacing: 10) {
-            headerCard(items)
-            filterRows(items)
+            headerCard(summary)
+            filterRows(summary)
             Divider()
             if filtered.isEmpty {
                 emptyState(items)
@@ -157,11 +103,11 @@ struct RetryBoard: View {
 
     // MARK: 머리말
 
-    private func headerCard(_ items: [RetryItem]) -> some View {
-        let failed = failedCount(items)
-        let partial = partialCount(items)
-        let practice = practiceCount(items)
-        let expired = expiredCount(items)
+    private func headerCard(_ summary: RetrySummary) -> some View {
+        let failed = summary.count(.failed)
+        let partial = summary.count(.partial)
+        let practice = summary.count(.practice)
+        let expired = summary.count(.expired)
         return HStack(alignment: .top, spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10)
@@ -179,7 +125,7 @@ struct RetryBoard: View {
                 HStack(spacing: 8) {
                     Text(L("retry.title"))
                         .font(.system(size: 16, weight: .bold))
-                    Text(LF("retry.count", failed + partial))
+                    Text(LF("retry.count", summary.total))
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Color(hex: "#B0563E"))
                         .padding(.horizontal, 6)
@@ -234,12 +180,12 @@ struct RetryBoard: View {
 
     // MARK: 필터
 
-    private func filterRows(_ items: [RetryItem]) -> some View {
+    private func filterRows(_ summary: RetrySummary) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 ForEach(RetryModeFilter.allCases) { filter in
                     filterChip(L(filter.titleKey),
-                               count: items.filter(filter.matches).count,
+                               count: summary.count(for: filter),
                                selected: modeFilter == filter) {
                         modeFilter = filter
                     }
@@ -250,13 +196,9 @@ struct RetryBoard: View {
             HStack(spacing: 5) {
                 ForEach(RetryStatusFilter.allCases) { filter in
                     filterChip(L(filter.titleKey),
-                               count: items.filter {
-                                   !$0.isPracticeOnly && filter.matches($0)
-                               }.count,
+                               count: summary.count(for: filter),
                                selected: statusFilter == filter,
-                               color: filter == .failed ? Palette.danger
-                                      : (filter == .partial ? Color(hex: "#A67C12")
-                                                            : Palette.chromeLine)) {
+                               color: statusColor(filter)) {
                         statusFilter = filter
                     }
                 }
@@ -265,6 +207,16 @@ struct RetryBoard: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    private func statusColor(_ filter: RetryStatusFilter) -> Color {
+        switch filter {
+        case .all: return Palette.chromeLine
+        case .failed: return Palette.danger
+        case .partial: return Color(hex: "#A67C12")
+        case .practice: return gold
+        case .expired: return .secondary
         }
     }
 

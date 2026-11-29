@@ -1286,17 +1286,12 @@ final class GameController: ObservableObject {
                            today: today)
     }
 
-    /// 여정 탭 배지. 순위전 기록이 확정된 연습 항목은 세지 않는다.
-    var retryFailedCount: Int {
-        retryItems.filter {
-            $0.status == .failed && !$0.expired && !$0.isPracticeOnly
-        }.count
-    }
+    /// 여정 탭 배지. 재도전 화면과 같은 요약에서 `failed` 버킷만 센다.
+    /// 연습·만료는 기록을 바꿀 수 없으므로 배지에 넣지 않는다.
+    var retryFailedCount: Int { RetrySummary(items: retryItems).count(.failed) }
 
     /// 오늘 연습할 수 있는 일일·이벤트 수.
-    var retryPracticeCount: Int {
-        retryItems.filter { $0.isPracticeOnly && !$0.expired }.count
-    }
+    var retryPracticeCount: Int { RetrySummary(items: retryItems).count(.practice) }
 
     /// 이 항목이 지금 판으로 진행 중인지.
     func isActive(_ item: RetryItem) -> Bool {

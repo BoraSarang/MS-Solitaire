@@ -68,6 +68,112 @@ struct RetryItem: Identifiable, Equatable, Sendable {
     }
 }
 
+// MARK: - 화면 집계
+//
+// 재도전 화면의 모든 숫자는 같은 목록에서 나온다. 항목마다 정확히 한 분류만
+// 세므로 상태 칩 합계·모드 칩 합계·목록 행 수가 항상 같다. 예전에는 헤더가
+// 연습·만료를 빼고 모드 칩은 전부 세서 같은 화면에서 숫자가 어긋났다.
+
+/// 재도전 항목의 겹치지 않는 분류. 연습·만료가 상태보다 우선한다.
+enum RetryBucket: String, CaseIterable, Sendable {
+    case failed
+    case partial
+    case practice
+    case expired
+}
+
+extension RetryItem {
+    var bucket: RetryBucket {
+        if expired { return .expired }
+        if isPracticeOnly { return .practice }
+        return status == .failed ? .failed : .partial
+    }
+}
+
+enum RetryModeFilter: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case daily
+    case collections
+    case puzzles
+    case weekly
+
+    var id: String { rawValue }
+    var titleKey: String { "retry.filter.\(rawValue)" }
+
+    func matches(_ item: RetryItem) -> Bool {
+        switch self {
+        case .all: return true
+        case .daily: return item.mode == .daily || item.mode == .event
+        case .collections: return item.mode == .collection
+        case .puzzles: return item.mode == .puzzle
+        case .weekly: return item.mode == .weekly
+        }
+    }
+}
+
+enum RetryStatusFilter: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case failed
+    case partial
+    case practice
+    case expired
+
+    var id: String { rawValue }
+    var titleKey: String { "retry.filter.\(rawValue)" }
+
+    func matches(_ item: RetryItem) -> Bool {
+        switch self {
+        case .all: return true
+        case .failed: return item.bucket == .failed
+        case .partial: return item.bucket == .partial
+        case .practice: return item.bucket == .practice
+        case .expired: return item.bucket == .expired
+        }
+    }
+}
+
+/// 화면에 보이는 숫자의 단일 출처. `count(for:)`는 해당 필터로 걸렀을 때의
+/// 행 수와 같고, 모든 분류의 합은 `total`과 같다.
+struct RetrySummary: Equatable, Sendable {
+    private let buckets: [RetryBucket: Int]
+    private let modes: [ChallengeMode: Int]
+
+    init(items: [RetryItem]) {
+        var buckets: [RetryBucket: Int] = [:]
+        var modes: [ChallengeMode: Int] = [:]
+        for item in items {
+            buckets[item.bucket, default: 0] += 1
+            modes[item.mode, default: 0] += 1
+        }
+        self.buckets = buckets
+        self.modes = modes
+    }
+
+    var total: Int { buckets.values.reduce(0, +) }
+
+    func count(_ bucket: RetryBucket) -> Int { buckets[bucket] ?? 0 }
+
+    func count(for filter: RetryModeFilter) -> Int {
+        switch filter {
+        case .all: return total
+        case .daily: return (modes[.daily] ?? 0) + (modes[.event] ?? 0)
+        case .collections: return modes[.collection] ?? 0
+        case .puzzles: return modes[.puzzle] ?? 0
+        case .weekly: return modes[.weekly] ?? 0
+        }
+    }
+
+    func count(for filter: RetryStatusFilter) -> Int {
+        switch filter {
+        case .all: return total
+        case .failed: return count(.failed)
+        case .partial: return count(.partial)
+        case .practice: return count(.practice)
+        case .expired: return count(.expired)
+        }
+    }
+}
+
 // MARK: - 목록 만들기
 
 enum RetryCatalog {

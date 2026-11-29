@@ -562,6 +562,8 @@
 "retry.filter.weekly" = "주간";
 "retry.filter.failed" = "실패";
 "retry.filter.partial" = "부분 달성";
+"retry.filter.practice" = "연습";
+"retry.filter.expired" = "만료";
 "retry.group.ready" = "바로 재도전";
 "retry.group.todayPractice" = "오늘 · 연습 (기록 확정)";
 "retry.group.pastPractice" = "지난 날짜 · 연습 재도전";
