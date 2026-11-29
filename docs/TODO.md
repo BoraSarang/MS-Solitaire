@@ -2,11 +2,11 @@
 > 정리 기준 2026-11-04. 남은 일은 여기 한 곳에만 모은다.
 
 ## ⓪ 다음 세션 시작점
-- **상태**: **v0.7.13 준비 완료** — 무늬 그리기를 절대 좌표 Path 단일 fill로 통일 + 4♦ 회귀 검사
-  추가 · 규칙 31/31 · 자체 검사 822/822 · 실제 창에서 4♦ 육안 확인만 남음
-- **기준**: main 체크아웃 `/Users/lee/Documents/Apps/MS-Solitaire` · 설정 `~/Library/Application Support/MS-Solitaire/`
+- **상태**: **v0.7.13 머지·패키징 완료** (PR #30 · 설치본 0.7.13(26) · 설치본 `--selftest` 822/822)
+  — 무늬 그리기를 절대 좌표 Path 단일 fill로 통일 + 4♦ 회귀 검사 · 실제 창에서 4♦ 육안 확인만 남음
+- **기준**: main 체크아웃 `/Users/lee/Documents/Apps/MS-Solitaire` (`origin/main`과 동일) · 설정 `~/Library/Application Support/MS-Solitaire/`
 - **검증 명령**: `./build.sh test` (규칙 31 + 자체 검사 822) · `./build.sh shots` · `./build.sh bench`
-- **바로 할 일**: 0.7.13 패키징 후 4♦ 상단 핍 확인 → T-046(다른 게임 par 실측)
+- **바로 할 일**: 실제 창에서 4♦ 상단 핍 확인(사용자 판정) → T-046(다른 게임 par 실측)
 
 ## ① 진행 중 (v0.6·v0.7 — 주간·수집)
 - [x] 주간 원정대 모델·검증 시드·목숨 2·완주 상자 1~3·주 다시 시작
