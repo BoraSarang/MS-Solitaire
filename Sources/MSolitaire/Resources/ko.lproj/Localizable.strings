@@ -78,6 +78,7 @@
 "msg.difficulty.same" = "이미 이 난이도로 플레이 중입니다.";
 "msg.restart" = "같은 판을 처음부터 다시 시작합니다.";
 "msg.restored" = "저장한 판을 불러왔습니다.";
+"msg.restored.redealt" = "업데이트로 판이 바뀌어 새로 배분했습니다.";
 "msg.stats.reset" = "통계를 초기화했습니다.";
 
 "tip.new" = "새 게임 (⌘N)";

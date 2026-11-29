@@ -1056,6 +1056,31 @@ enum SelfTest {
         expect(restored.kind == .freeCell, "저장된 게임 종류 복원", restored.kind.rawValue)
         expect(restored.game.pile(PileID(.tableau, 1)).count == 2, "저장된 판 복원",
                "\(restored.game.pile(PileID(.tableau, 1)).count)")
+
+        // 감사로 시드가 바뀐 도전은 아직 둔 수가 없으면 새 시드로 다시 배분한다.
+        let catalogID = "game.pyramid#3"
+        guard let catalogSeed = CollectionCatalog.challenge(id: catalogID)?.challenge.seed,
+              let saveURL = GameController.dataDirectoryOverride?
+                  .appendingPathComponent("save.json") else {
+            expect(false, "감사 시드 재배분 준비")
+            return
+        }
+        controller.startCollectionChallenge(id: catalogID)
+        controller.saveNow()
+        if let data = try? Data(contentsOf: saveURL),
+           var saved = try? JSONDecoder().decode(SavedGame.self, from: data) {
+            saved.snapshot.seed = catalogSeed &+ 1
+            if let encoded = try? JSONEncoder().encode(saved) {
+                try? encoded.write(to: saveURL, options: [.atomic])
+            }
+            let redealt = GameController()
+            expect(redealt.game.seed == catalogSeed, "감사 시드가 바뀐 판은 새로 배분",
+                   "\(redealt.game.seed)")
+            expect(redealt.activeChallenge?.id == catalogID, "다시 배분해도 도전 유지")
+            redealt.newGame(kind: .klondike)
+        } else {
+            expect(false, "저장 파일 읽기")
+        }
     }
 
     private static func checkConfirmFlow() {

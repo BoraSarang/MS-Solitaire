@@ -78,6 +78,7 @@
 "msg.difficulty.same" = "You are already playing this difficulty.";
 "msg.restart" = "Restarted the same deal.";
 "msg.restored" = "Saved game restored.";
+"msg.restored.redealt" = "The deal changed in this update, so a new game was dealt.";
 "msg.stats.reset" = "Statistics reset.";
 
 "tip.new" = "New game (⌘N)";
