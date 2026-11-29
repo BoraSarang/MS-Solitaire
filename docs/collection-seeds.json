@@ -6,7 +6,7 @@
     "kind" : "klondike",
     "nodes" : 578,
     "originalSeed" : "6535464107062365105",
-    "seconds" : 0.013467907905578613,
+    "seconds" : 0.0085290670394897461,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535464107062365105"
@@ -18,7 +18,7 @@
     "kind" : "klondike",
     "nodes" : 8145,
     "originalSeed" : "6535465206573993315",
-    "seconds" : 0.13626205921173096,
+    "seconds" : 0.13773298263549805,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535465206573993315"
@@ -30,7 +30,7 @@
     "kind" : "klondike",
     "nodes" : 90417,
     "originalSeed" : "6535466306085621527",
-    "seconds" : 1.4148740768432617,
+    "seconds" : 1.4439889192581177,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535466306085621527"
@@ -42,7 +42,7 @@
     "kind" : "klondike",
     "nodes" : 8179,
     "originalSeed" : "6535467405597249737",
-    "seconds" : 0.077039957046508789,
+    "seconds" : 0.078281998634338379,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535467405597249737"
@@ -54,7 +54,7 @@
     "kind" : "klondike",
     "nodes" : 10013,
     "originalSeed" : "6535468505108877950",
-    "seconds" : 0.11670410633087158,
+    "seconds" : 0.12137103080749512,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535468505108877950"
@@ -66,7 +66,7 @@
     "kind" : "klondike",
     "nodes" : 5683,
     "originalSeed" : "6535469604620506162",
-    "seconds" : 0.064732074737548828,
+    "seconds" : 0.064347028732299805,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535469604620506162"
@@ -78,7 +78,7 @@
     "kind" : "klondike",
     "nodes" : 43074,
     "originalSeed" : "6535470704132134371",
-    "seconds" : 0.45119595527648926,
+    "seconds" : 0.46421003341674805,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535470704132134371"
@@ -90,7 +90,7 @@
     "kind" : "klondike",
     "nodes" : 1374,
     "originalSeed" : "6535471803643762582",
-    "seconds" : 0.014449000358581543,
+    "seconds" : 0.021230936050415039,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "6535471803643762582"
@@ -102,7 +102,7 @@
     "kind" : "spider",
     "nodes" : 560,
     "originalSeed" : "331836950200639744",
-    "seconds" : 0.0037100315093994141,
+    "seconds" : 0.0047619342803955078,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "331836950200639744"
@@ -114,7 +114,7 @@
     "kind" : "spider",
     "nodes" : 57824,
     "originalSeed" : "331838049712267955",
-    "seconds" : 0.38701391220092773,
+    "seconds" : 0.39041805267333984,
     "solved" : true,
     "suits" : 2,
     "verifiedSeed" : "331838049712267955"
@@ -126,7 +126,7 @@
     "kind" : "spider",
     "nodes" : 69430,
     "originalSeed" : "331839149223896169",
-    "seconds" : 0.43835699558258057,
+    "seconds" : 0.43338894844055176,
     "solved" : true,
     "suits" : 2,
     "verifiedSeed" : "331839149223896169"
@@ -138,7 +138,7 @@
     "kind" : "spider",
     "nodes" : 142,
     "originalSeed" : "331840248735524377",
-    "seconds" : 0.0010019540786743164,
+    "seconds" : 0.0010610818862915039,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "331840248735524377"
@@ -150,7 +150,7 @@
     "kind" : "spider",
     "nodes" : 501388,
     "originalSeed" : "331841348247152588",
-    "seconds" : 2.1602389812469482,
+    "seconds" : 2.238663911819458,
     "solved" : true,
     "suits" : 2,
     "verifiedSeed" : "331841348247152588"
@@ -162,7 +162,7 @@
     "kind" : "spider",
     "nodes" : 235434,
     "originalSeed" : "331842447758780800",
-    "seconds" : 1.6053720712661743,
+    "seconds" : 1.5781179666519165,
     "solved" : true,
     "suits" : 2,
     "verifiedSeed" : "331842447758780800"
@@ -174,7 +174,7 @@
     "kind" : "spider",
     "nodes" : 2035,
     "originalSeed" : "331843547270409010",
-    "seconds" : 0.01100003719329834,
+    "seconds" : 0.010724067687988281,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "331843547270409010"
@@ -186,7 +186,7 @@
     "kind" : "spider",
     "nodes" : 53054,
     "originalSeed" : "331844646782037221",
-    "seconds" : 0.3257899284362793,
+    "seconds" : 0.31628298759460449,
     "solved" : true,
     "suits" : 2,
     "verifiedSeed" : "331844646782037221"
@@ -198,7 +198,7 @@
     "kind" : "freeCell",
     "nodes" : 272368,
     "originalSeed" : "3995941177287178031",
-    "seconds" : 22.398561000823975,
+    "seconds" : 22.785755038261414,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995941177287178031"
@@ -210,7 +210,7 @@
     "kind" : "freeCell",
     "nodes" : 70682,
     "originalSeed" : "3995940077775549820",
-    "seconds" : 2.5980440378189087,
+    "seconds" : 2.5697180032730103,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995940077775549820"
@@ -222,7 +222,7 @@
     "kind" : "freeCell",
     "nodes" : 233625,
     "originalSeed" : "3995943376310434453",
-    "seconds" : 15.03453803062439,
+    "seconds" : 15.684453964233398,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995943376310434453"
@@ -234,7 +234,7 @@
     "kind" : "freeCell",
     "nodes" : 55421,
     "originalSeed" : "3995942276798806242",
-    "seconds" : 1.8338489532470703,
+    "seconds" : 1.8184820413589478,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995942276798806242"
@@ -246,7 +246,7 @@
     "kind" : "freeCell",
     "nodes" : 37311,
     "originalSeed" : "3995936779240665188",
-    "seconds" : 1.3491730690002441,
+    "seconds" : 1.3321139812469482,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995936779240665188"
@@ -258,7 +258,7 @@
     "kind" : "freeCell",
     "nodes" : 43622,
     "originalSeed" : "3995935679729036976",
-    "seconds" : 1.3659759759902954,
+    "seconds" : 1.344933032989502,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995935679729036976"
@@ -270,7 +270,7 @@
     "kind" : "freeCell",
     "nodes" : 68461,
     "originalSeed" : "3995938978263921609",
-    "seconds" : 2.4789899587631226,
+    "seconds" : 2.4381020069122314,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995938978263921609"
@@ -282,7 +282,7 @@
     "kind" : "freeCell",
     "nodes" : 22037,
     "originalSeed" : "3995937878752293398",
-    "seconds" : 0.7907480001449585,
+    "seconds" : 0.78935801982879639,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3995937878752293398"
@@ -292,9 +292,9 @@
     "draw" : 1,
     "id" : "game.pyramid#0",
     "kind" : "pyramid",
-    "nodes" : 79672,
+    "nodes" : 3534,
     "originalSeed" : "1733465092872656137",
-    "seconds" : 0.07314598560333252,
+    "seconds" : 0.0027799606323242188,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "1733465092872656137"
@@ -304,9 +304,9 @@
     "draw" : 1,
     "id" : "game.pyramid#1",
     "kind" : "pyramid",
-    "nodes" : 91787,
+    "nodes" : 76,
     "originalSeed" : "1733463993361027924",
-    "seconds" : 0.068683028221130371,
+    "seconds" : 0.00010502338409423828,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "1733463993361027924"
@@ -316,9 +316,9 @@
     "draw" : 1,
     "id" : "game.pyramid#2",
     "kind" : "pyramid",
-    "nodes" : 46,
+    "nodes" : 56,
     "originalSeed" : "1733467291895912558",
-    "seconds" : 7.4982643127441406e-05,
+    "seconds" : 7.2002410888671875e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "1733467291895912558"
@@ -328,21 +328,21 @@
     "draw" : 1,
     "id" : "game.pyramid#3",
     "kind" : "pyramid",
-    "nodes" : 60,
-    "originalSeed" : "1733466192384284346",
-    "seconds" : 7.2956085205078125e-05,
+    "nodes" : 38,
+    "originalSeed" : "1733466192384284347",
+    "seconds" : 5.4001808166503906e-05,
     "solved" : true,
     "suits" : 1,
-    "verifiedSeed" : "1733466192384284346"
+    "verifiedSeed" : "1733466192384284347"
   },
   {
     "attempts" : 1,
     "draw" : 1,
     "id" : "game.pyramid#4",
     "kind" : "pyramid",
-    "nodes" : 43,
+    "nodes" : 237,
     "originalSeed" : "1733460694826143291",
-    "seconds" : 6.198883056640625e-05,
+    "seconds" : 0.00029408931732177734,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "1733460694826143291"
@@ -352,21 +352,21 @@
     "draw" : 1,
     "id" : "game.pyramid#5",
     "kind" : "pyramid",
-    "nodes" : 1364,
-    "originalSeed" : "1733459595314515080",
-    "seconds" : 0.0014619827270507812,
+    "nodes" : 43,
+    "originalSeed" : "1733459595314515081",
+    "seconds" : 6.198883056640625e-05,
     "solved" : true,
     "suits" : 1,
-    "verifiedSeed" : "1733459595314515080"
+    "verifiedSeed" : "1733459595314515081"
   },
   {
     "attempts" : 1,
     "draw" : 1,
     "id" : "game.pyramid#6",
     "kind" : "pyramid",
-    "nodes" : 51,
+    "nodes" : 3473,
     "originalSeed" : "1733462893849399713",
-    "seconds" : 9.1075897216796875e-05,
+    "seconds" : 0.0030529499053955078,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "1733462893849399713"
@@ -376,9 +376,9 @@
     "draw" : 1,
     "id" : "game.pyramid#7",
     "kind" : "pyramid",
-    "nodes" : 47,
+    "nodes" : 20023,
     "originalSeed" : "1733461794337771502",
-    "seconds" : 6.6995620727539062e-05,
+    "seconds" : 0.020666003227233887,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "1733461794337771502"
@@ -388,9 +388,9 @@
     "draw" : 1,
     "id" : "game.triPeaks#0",
     "kind" : "triPeaks",
-    "nodes" : 18289,
+    "nodes" : 7082,
     "originalSeed" : "3933090214322102530",
-    "seconds" : 0.018605947494506836,
+    "seconds" : 0.0072879791259765625,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933090214322102530"
@@ -400,9 +400,9 @@
     "draw" : 1,
     "id" : "game.triPeaks#1",
     "kind" : "triPeaks",
-    "nodes" : 66871,
+    "nodes" : 49,
     "originalSeed" : "3933091313833730741",
-    "seconds" : 0.080790996551513672,
+    "seconds" : 9.2983245849609375e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933091313833730741"
@@ -412,9 +412,9 @@
     "draw" : 1,
     "id" : "game.triPeaks#2",
     "kind" : "triPeaks",
-    "nodes" : 639,
+    "nodes" : 926,
     "originalSeed" : "3933088015298846110",
-    "seconds" : 0.0005340576171875,
+    "seconds" : 0.0007610321044921875,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933088015298846110"
@@ -426,7 +426,7 @@
     "kind" : "triPeaks",
     "nodes" : 49,
     "originalSeed" : "3933089114810474319",
-    "seconds" : 8.7976455688476562e-05,
+    "seconds" : 8.8930130004882812e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933089114810474319"
@@ -436,9 +436,9 @@
     "draw" : 1,
     "id" : "game.triPeaks#4",
     "kind" : "triPeaks",
-    "nodes" : 46,
+    "nodes" : 5337,
     "originalSeed" : "3933085816275589687",
-    "seconds" : 8.7976455688476562e-05,
+    "seconds" : 0.0048849582672119141,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933085816275589687"
@@ -448,9 +448,9 @@
     "draw" : 1,
     "id" : "game.triPeaks#5",
     "kind" : "triPeaks",
-    "nodes" : 48,
+    "nodes" : 49,
     "originalSeed" : "3933086915787217897",
-    "seconds" : 8.7976455688476562e-05,
+    "seconds" : 8.7022781372070312e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933086915787217897"
@@ -460,9 +460,9 @@
     "draw" : 1,
     "id" : "game.triPeaks#6",
     "kind" : "triPeaks",
-    "nodes" : 466063,
+    "nodes" : 13102,
     "originalSeed" : "3933083617252333264",
-    "seconds" : 0.51687097549438477,
+    "seconds" : 0.011479020118713379,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933083617252333264"
@@ -472,9 +472,9 @@
     "draw" : 1,
     "id" : "game.triPeaks#7",
     "kind" : "triPeaks",
-    "nodes" : 51114,
+    "nodes" : 47,
     "originalSeed" : "3933084716763961475",
-    "seconds" : 0.053009986877441406,
+    "seconds" : 8.7022781372070312e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "3933084716763961475"
@@ -486,7 +486,7 @@
     "kind" : "spider",
     "nodes" : 266,
     "originalSeed" : "14695019582411546980",
-    "seconds" : 0.0017620325088500977,
+    "seconds" : 0.0016930103302001953,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "14695019582411546980"
@@ -496,9 +496,9 @@
     "draw" : 1,
     "id" : "mixed.classic#1",
     "kind" : "pyramid",
-    "nodes" : 606,
+    "nodes" : 51,
     "originalSeed" : "14695020681923175191",
-    "seconds" : 0.00052011013031005859,
+    "seconds" : 7.1048736572265625e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "14695020681923175191"
@@ -508,9 +508,9 @@
     "draw" : 1,
     "id" : "mixed.classic#2",
     "kind" : "triPeaks",
-    "nodes" : 660,
+    "nodes" : 5020,
     "originalSeed" : "14695021781434803402",
-    "seconds" : 0.00065696239471435547,
+    "seconds" : 0.0043588876724243164,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "14695021781434803402"
@@ -522,7 +522,7 @@
     "kind" : "klondike",
     "nodes" : 1084,
     "originalSeed" : "14695022880946431618",
-    "seconds" : 0.017171978950500488,
+    "seconds" : 0.016966104507446289,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "14695022880946431618"
@@ -534,7 +534,7 @@
     "kind" : "freeCell",
     "nodes" : 16536,
     "originalSeed" : "14695015184365034136",
-    "seconds" : 0.91941392421722412,
+    "seconds" : 0.97209298610687256,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "14695015184365034136"
@@ -544,9 +544,9 @@
     "draw" : 1,
     "id" : "mixed.easy#0",
     "kind" : "triPeaks",
-    "nodes" : 50,
+    "nodes" : 49,
     "originalSeed" : "740841959043357188",
-    "seconds" : 0.00010693073272705078,
+    "seconds" : 0.00010192394256591797,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "740841959043357188"
@@ -558,7 +558,7 @@
     "kind" : "klondike",
     "nodes" : 7281,
     "originalSeed" : "740843058554985397",
-    "seconds" : 0.085950016975402832,
+    "seconds" : 0.089755058288574219,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "740843058554985397"
@@ -570,7 +570,7 @@
     "kind" : "freeCell",
     "nodes" : 68089,
     "originalSeed" : "740839760020100764",
-    "seconds" : 2.1122369766235352,
+    "seconds" : 2.0734169483184814,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "740839760020100764"
@@ -582,7 +582,7 @@
     "kind" : "spider",
     "nodes" : 135,
     "originalSeed" : "740840859531728975",
-    "seconds" : 0.00089108943939208984,
+    "seconds" : 0.00085198879241943359,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "740840859531728975"
@@ -592,12 +592,12 @@
     "draw" : 1,
     "id" : "mixed.easy#4",
     "kind" : "pyramid",
-    "nodes" : 51,
-    "originalSeed" : "740837560996844343",
-    "seconds" : 0.00010001659393310547,
+    "nodes" : 21780,
+    "originalSeed" : "740837560996844347",
+    "seconds" : 0.017074108123779297,
     "solved" : true,
     "suits" : 1,
-    "verifiedSeed" : "740837560996844343"
+    "verifiedSeed" : "740837560996844347"
   },
   {
     "attempts" : 1,
@@ -606,7 +606,7 @@
     "kind" : "freeCell",
     "nodes" : 55509,
     "originalSeed" : "2553760268577351010",
-    "seconds" : 1.739158034324646,
+    "seconds" : 1.7519450187683105,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "2553760268577351010"
@@ -618,7 +618,7 @@
     "kind" : "spider",
     "nodes" : 21946,
     "originalSeed" : "2553761368088979223",
-    "seconds" : 0.11572110652923584,
+    "seconds" : 0.11464500427246094,
     "solved" : true,
     "suits" : 2,
     "verifiedSeed" : "2553761368088979223"
@@ -628,21 +628,21 @@
     "draw" : 1,
     "id" : "mixed.anniversary31#2",
     "kind" : "pyramid",
-    "nodes" : 48,
-    "originalSeed" : "2553758069554094588",
-    "seconds" : 8.392333984375e-05,
+    "nodes" : 28767,
+    "originalSeed" : "2553758069554094589",
+    "seconds" : 0.022531032562255859,
     "solved" : true,
     "suits" : 1,
-    "verifiedSeed" : "2553758069554094588"
+    "verifiedSeed" : "2553758069554094589"
   },
   {
     "attempts" : 1,
     "draw" : 1,
     "id" : "mixed.anniversary31#3",
     "kind" : "triPeaks",
-    "nodes" : 612,
+    "nodes" : 50,
     "originalSeed" : "2553759169065722801",
-    "seconds" : 0.00065302848815917969,
+    "seconds" : 0.00010001659393310547,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "2553759169065722801"
@@ -654,7 +654,7 @@
     "kind" : "klondike",
     "nodes" : 6243,
     "originalSeed" : "2553755870530838167",
-    "seconds" : 0.12122905254364014,
+    "seconds" : 0.13605701923370361,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "2553755870530838167"
@@ -666,7 +666,7 @@
     "kind" : "spider",
     "nodes" : 540,
     "originalSeed" : "8074933949412076148",
-    "seconds" : 0.0037279129028320312,
+    "seconds" : 0.0036519765853881836,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "8074933949412076148"
@@ -676,9 +676,9 @@
     "draw" : 1,
     "id" : "mixed.retro#1",
     "kind" : "pyramid",
-    "nodes" : 53,
+    "nodes" : 42,
     "originalSeed" : "8074935048923704360",
-    "seconds" : 8.8095664978027344e-05,
+    "seconds" : 7.4982643127441406e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "8074935048923704360"
@@ -688,9 +688,9 @@
     "draw" : 1,
     "id" : "mixed.retro#2",
     "kind" : "triPeaks",
-    "nodes" : 113132,
+    "nodes" : 100790,
     "originalSeed" : "8074936148435332570",
-    "seconds" : 0.13063693046569824,
+    "seconds" : 0.10118699073791504,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "8074936148435332570"
@@ -702,7 +702,7 @@
     "kind" : "klondike",
     "nodes" : 630,
     "originalSeed" : "8074937247946960783",
-    "seconds" : 0.0086320638656616211,
+    "seconds" : 0.0087950229644775391,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "8074937247946960783"
@@ -714,7 +714,7 @@
     "kind" : "freeCell",
     "nodes" : 61325,
     "originalSeed" : "8074929551365563304",
-    "seconds" : 4.8536179065704346,
+    "seconds" : 5.0745909214019775,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "8074929551365563304"
@@ -724,9 +724,9 @@
     "draw" : 1,
     "id" : "mixed.dark#0",
     "kind" : "triPeaks",
-    "nodes" : 50,
+    "nodes" : 51,
     "originalSeed" : "11936194944512074026",
-    "seconds" : 0.00010704994201660156,
+    "seconds" : 0.00010204315185546875,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "11936194944512074026"
@@ -738,7 +738,7 @@
     "kind" : "klondike",
     "nodes" : 69408,
     "originalSeed" : "11936196044023702245",
-    "seconds" : 1.0269410610198975,
+    "seconds" : 1.1465990543365479,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "11936196044023702245"
@@ -750,7 +750,7 @@
     "kind" : "freeCell",
     "nodes" : 29599,
     "originalSeed" : "11936197143535330447",
-    "seconds" : 1.1499729156494141,
+    "seconds" : 1.1258220672607422,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "11936197143535330447"
@@ -762,7 +762,7 @@
     "kind" : "spider",
     "nodes" : 1176,
     "originalSeed" : "11936198243046958657",
-    "seconds" : 0.0077270269393920898,
+    "seconds" : 0.0075190067291259766,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "11936198243046958657"
@@ -772,21 +772,21 @@
     "draw" : 1,
     "id" : "mixed.dark#4",
     "kind" : "pyramid",
-    "nodes" : 44218,
-    "originalSeed" : "11936199342558586871",
-    "seconds" : 0.035064101219177246,
+    "nodes" : 43,
+    "originalSeed" : "11936199342558586872",
+    "seconds" : 7.4982643127441406e-05,
     "solved" : true,
     "suits" : 1,
-    "verifiedSeed" : "11936199342558586871"
+    "verifiedSeed" : "11936199342558586872"
   },
   {
     "attempts" : 1,
     "draw" : 1,
     "id" : "mixed.autumn#0",
     "kind" : "triPeaks",
-    "nodes" : 11324,
+    "nodes" : 48,
     "originalSeed" : "5365209570801805575",
-    "seconds" : 0.0117340087890625,
+    "seconds" : 8.7976455688476562e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "5365209570801805575"
@@ -798,7 +798,7 @@
     "kind" : "klondike",
     "nodes" : 90059,
     "originalSeed" : "5365210670313433788",
-    "seconds" : 1.6063669919967651,
+    "seconds" : 1.7648199796676636,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "5365210670313433788"
@@ -810,7 +810,7 @@
     "kind" : "freeCell",
     "nodes" : 33045,
     "originalSeed" : "5365207371778549153",
-    "seconds" : 1.4455900192260742,
+    "seconds" : 1.4031391143798828,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "5365207371778549153"
@@ -822,7 +822,7 @@
     "kind" : "spider",
     "nodes" : 2332,
     "originalSeed" : "5365208471290177363",
-    "seconds" : 0.014954090118408203,
+    "seconds" : 0.014808058738708496,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "5365208471290177363"
@@ -832,9 +832,9 @@
     "draw" : 1,
     "id" : "mixed.autumn#4",
     "kind" : "pyramid",
-    "nodes" : 41,
+    "nodes" : 241596,
     "originalSeed" : "5365213968848318418",
-    "seconds" : 6.7949295043945312e-05,
+    "seconds" : 0.20002901554107666,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "5365213968848318418"
@@ -844,9 +844,9 @@
     "draw" : 1,
     "id" : "mixed.worldTour#0",
     "kind" : "triPeaks",
-    "nodes" : 3262,
+    "nodes" : 42,
     "originalSeed" : "16748044349662507131",
-    "seconds" : 0.0025070905685424805,
+    "seconds" : 9.0956687927246094e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "16748044349662507131"
@@ -858,7 +858,7 @@
     "kind" : "klondike",
     "nodes" : 4701,
     "originalSeed" : "16748045449174135347",
-    "seconds" : 0.049228906631469727,
+    "seconds" : 0.051437973976135254,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "16748045449174135347"
@@ -870,7 +870,7 @@
     "kind" : "freeCell",
     "nodes" : 100909,
     "originalSeed" : "16748042150639250708",
-    "seconds" : 3.3626279830932617,
+    "seconds" : 3.4600110054016113,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "16748042150639250708"
@@ -882,7 +882,7 @@
     "kind" : "spider",
     "nodes" : 379,
     "originalSeed" : "16748043250150878919",
-    "seconds" : 0.0024089813232421875,
+    "seconds" : 0.0023320913314819336,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "16748043250150878919"
@@ -892,9 +892,9 @@
     "draw" : 1,
     "id" : "mixed.worldTour#4",
     "kind" : "pyramid",
-    "nodes" : 42,
+    "nodes" : 124688,
     "originalSeed" : "16748039951615994286",
-    "seconds" : 7.4982643127441406e-05,
+    "seconds" : 0.084984064102172852,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "16748039951615994286"
@@ -906,7 +906,7 @@
     "kind" : "spider",
     "nodes" : 238,
     "originalSeed" : "9226559897943797799",
-    "seconds" : 0.0015360116958618164,
+    "seconds" : 0.0014960765838623047,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "9226559897943797799"
@@ -916,9 +916,9 @@
     "draw" : 1,
     "id" : "mixed.xbox20#1",
     "kind" : "pyramid",
-    "nodes" : 48,
+    "nodes" : 55,
     "originalSeed" : "9226558798432169590",
-    "seconds" : 7.7009201049804688e-05,
+    "seconds" : 8.106231689453125e-05,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "9226558798432169590"
@@ -928,9 +928,9 @@
     "draw" : 1,
     "id" : "mixed.xbox20#2",
     "kind" : "triPeaks",
-    "nodes" : 47,
+    "nodes" : 165,
     "originalSeed" : "9226562096967054221",
-    "seconds" : 9.2029571533203125e-05,
+    "seconds" : 0.000164031982421875,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "9226562096967054221"
@@ -942,7 +942,7 @@
     "kind" : "klondike",
     "nodes" : 356,
     "originalSeed" : "9226560997455426012",
-    "seconds" : 0.0053120851516723633,
+    "seconds" : 0.0052099227905273438,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "9226560997455426012"
@@ -954,7 +954,7 @@
     "kind" : "freeCell",
     "nodes" : 56448,
     "originalSeed" : "9226555499897284955",
-    "seconds" : 1.9886100292205811,
+    "seconds" : 1.9504539966583252,
     "solved" : true,
     "suits" : 1,
     "verifiedSeed" : "9226555499897284955"

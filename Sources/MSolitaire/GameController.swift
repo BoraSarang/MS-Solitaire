@@ -374,17 +374,13 @@ final class GameController: ObservableObject {
         var startUsedUndo = false
         var startUsedHint = false
         var restored = false
+        var redealt = false
 
         if let saved = Self.load(SavedGame.self, from: Self.saveURL),
            saved.snapshot.status == .playing {
             startKind = saved.snapshot.kind
             let options = saved.snapshot.options
-            startGame = GameFactory.make(kind: startKind,
-                                         seed: saved.snapshot.seed,
-                                         options: options)
-            startGame.restore(saved.snapshot)
-            startElapsed = max(0, saved.elapsed)
-            startChallenge = saved.challenge.flatMap { active in
+            let savedChallenge = saved.challenge.flatMap { active -> ActiveChallenge? in
                 guard active.gameKind == startKind else { return nil }
                 if active.mode == .collection,
                    CollectionCatalog.challenge(id: active.id) == nil {
@@ -392,9 +388,24 @@ final class GameController: ObservableObject {
                 }
                 return active
             }
-            startUsedUndo = saved.usedUndo ?? false
-            startUsedHint = saved.usedHint ?? false
-            restored = true
+            // 감사에서 시드가 바뀐 도전을 그대로 복원하면 풀 수 없는 판이 다시 나온다.
+            // 아직 둔 수가 없을 때만 새 시드로 다시 배분하고, 진행한 판은 그대로 둔다.
+            if saved.snapshot.moves == 0, let active = savedChallenge,
+               let seed = Self.currentSeed(for: active), seed != saved.snapshot.seed {
+                startGame = GameFactory.make(kind: startKind, seed: seed, options: options)
+                startChallenge = active
+                redealt = true
+            } else {
+                startGame = GameFactory.make(kind: startKind,
+                                             seed: saved.snapshot.seed,
+                                             options: options)
+                startGame.restore(saved.snapshot)
+                startElapsed = max(0, saved.elapsed)
+                startChallenge = savedChallenge
+                startUsedUndo = saved.usedUndo ?? false
+                startUsedHint = saved.usedHint ?? false
+                restored = true
+            }
         } else {
             let options = GameOptions(klondikeDraw: loadedSettings.klondikeDraw,
                                       spiderSuits: loadedSettings.spiderSuits)
@@ -429,6 +440,7 @@ final class GameController: ObservableObject {
         L10n.shared.set(code: loadedSettings.language.code)
         SoundPlayer.shared.isEnabled = loadedSettings.soundEnabled
         if restored { showMessage(L("msg.restored")) }
+        if redealt { showMessage(L("msg.restored.redealt")) }
         startTimer()
     }
 
@@ -657,6 +669,23 @@ final class GameController: ObservableObject {
     /// v0.2.0 호출부 호환.
     func resetStats() {
         resetProgress()
+    }
+
+    /// 지금 카탈로그가 쓰는 도전 시드. 감사로 시드가 바뀐 저장 판을 구분한다.
+    private static func currentSeed(for challenge: ActiveChallenge) -> UInt64? {
+        switch challenge.mode {
+        case .collection:
+            return CollectionCatalog.challenge(id: challenge.id)?.challenge.seed
+        case .weekly:
+            guard let parsed = WeeklyPlan.parseStageID(challenge.id) else { return nil }
+            let stages = WeeklyPlan.make(weekStart: parsed.weekStart).stages
+            guard stages.indices.contains(parsed.stage) else { return nil }
+            return stages[parsed.stage].seed
+        case .puzzle:
+            return PuzzleCatalog.puzzle(id: challenge.id)?.seed
+        case .daily, .event:
+            return nil
+        }
     }
 
     /// 자체 검사·스냅숏 복원용. 통계·일일·컬렉션·배지·여정 상태를 한 번에 교체한다.

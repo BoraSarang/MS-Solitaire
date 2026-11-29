@@ -144,10 +144,11 @@ private final class PyramidSolver {
 
     func run() -> SearchResult {
         let deck = Deck.shuffled(Deck.make(), seed: seed)
-        slotRanks = Array(deck[0..<Pyramid.slotCount]).map { UInt8($0.rank.rawValue) }
+        // cardRank()는 0…51 코드를 기대하므로 랭크 원값이 아니라 카드 코드로 저장한다.
+        slotRanks = Array(deck[0..<Pyramid.slotCount]).map(cardCode)
         var mask: UInt32 = 0
         for i in 0..<Pyramid.slotCount { mask |= (1 << UInt32(i)) }
-        let stock = Array(deck[Pyramid.slotCount...]).map { UInt8($0.rank.rawValue) }
+        let stock = Array(deck[Pyramid.slotCount...]).map(cardCode)
         let initial = State(mask: mask, stock: stock, waste: [], passes: 0)
         visited.reserveCapacity(min(nodeLimit, 120_000))
         let solved = dfs(initial, depth: 0)
@@ -312,7 +313,9 @@ private final class TriPeaksSolver {
 
     func run() -> SearchResult {
         let deck = Deck.shuffled(Deck.make(), seed: seed)
-        slotRanks = Array(deck[0..<TriPeaks.slotCount]).map { UInt8($0.rank.rawValue) }
+        // cardRank()는 0…51 코드를 기대하므로 슬롯은 카드 코드로 저장한다.
+        // 스톡·웨이스트는 랭크(1…13)로 다루므로 여기서는 원값을 유지한다.
+        slotRanks = Array(deck[0..<TriPeaks.slotCount]).map(cardCode)
         var mask: UInt32 = 0
         for i in 0..<TriPeaks.slotCount { mask |= (1 << UInt32(i)) }
         stock = Array(deck[(TriPeaks.slotCount + 1)...].reversed())

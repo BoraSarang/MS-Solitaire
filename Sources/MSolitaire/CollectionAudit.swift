@@ -131,6 +131,12 @@ enum CollectionAudit {
             print("SCAN \(kind.rawValue) \(optionLabel(options)) seeds \(start)…\(start &+ UInt64(count - 1)) → \(wins.count) wins: \(wins)")
             return wins.isEmpty ? 1 : 0
         }
+        if let index = args.firstIndex(of: "--audit-collections"), index + 1 < args.count {
+            // 종류를 골라 감사한다. 예: --audit-collections pyramid,triPeaks
+            let kinds = Set(args[index + 1].split(separator: ",")
+                .compactMap { GameKind(rawValue: String($0)) })
+            if !kinds.isEmpty { return audit(kinds: kinds) }
+        }
         return audit()
     }
 
@@ -179,9 +185,10 @@ enum CollectionAudit {
 
     // MARK: 본 감사
 
-    private static func audit() -> Int32 {
+    private static func audit(kinds: Set<GameKind>? = nil) -> Int32 {
         setvbuf(stdout, nil, _IONBF, 0)
         let challenges = CollectionCatalog.all.flatMap(\.challenges)
+            .filter { kinds?.contains($0.kind) ?? true }
         print("COLLECTION AUDIT — \(challenges.count) challenges")
         var entries: [Entry] = []
         var usedSeeds = Set<UInt64>()
@@ -271,8 +278,17 @@ enum CollectionAudit {
     }
 
     private static func writeJSON(_ entries: [Entry]) {
-        let json: [[String: Any]] = entries.map { entry in
-            [
+        let url = URL(fileURLWithPath: "docs/collection-seeds.json")
+        // 일부 종류만 감사해도 기존 결과를 잃지 않도록 파일과 합친다.
+        var merged: [String: [String: Any]] = [:]
+        if let data = try? Data(contentsOf: url),
+           let existing = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+            for item in existing {
+                if let id = item["id"] as? String { merged[id] = item }
+            }
+        }
+        for entry in entries {
+            merged[entry.id] = [
                 "id": entry.id,
                 "kind": entry.kind.rawValue,
                 "draw": entry.options.klondikeDraw,
@@ -285,7 +301,8 @@ enum CollectionAudit {
                 "seconds": entry.seconds,
             ]
         }
-        let url = URL(fileURLWithPath: "docs/collection-seeds.json")
+        let order = CollectionCatalog.all.flatMap(\.challenges).map(\.id)
+        let json = order.compactMap { merged[$0] }
         if let data = try? JSONSerialization.data(withJSONObject: json,
                                                   options: [.prettyPrinted, .sortedKeys]) {
             try? FileManager.default.createDirectory(

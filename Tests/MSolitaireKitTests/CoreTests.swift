@@ -389,6 +389,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(game.moves, 0)
     }
 
+    func testPyramidSolverReadsRealRanks() {
+        // 감사 솔버는 cardCode(0...51)를 cardRank로 읽는다. 예전에는 슬롯에
+        // rank.rawValue(1...13)를 넣어 모든 카드가 한 칸씩 밀렸고, 풀 수 없는 판을
+        // 60노드 만에 "풀림"으로 잘못 판정했다. 아래 시드는 그때 주간 0단계로 나갔던 판이다.
+        let stuck = Solvability.solve(kind: .pyramid, seed: 1_733_466_192_384_284_346,
+                                      nodeLimit: 500_000)
+        XCTAssertFalse(stuck.solved, "랭크가 밀리면 이 판이 풀린 것으로 나온다")
+        let replacement = Solvability.solve(kind: .pyramid, seed: 1_733_466_192_384_284_347,
+                                            nodeLimit: 5_000)
+        XCTAssertTrue(replacement.solved, "교체 시드는 실제 규칙으로 풀린다")
+    }
+
     func testFactoryMakesEveryGame() {
         for kind in GameKind.allCases {
             let game = GameFactory.make(kind: kind, seed: 2026)
