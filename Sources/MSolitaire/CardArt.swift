@@ -184,13 +184,24 @@ enum SuitArt {
     }
 }
 
+/// 무늬 글리프를 **절대 좌표 Path**로 만든다.
+///
+/// 예전에는 `ctx.translateBy` + `ctx.scaleBy` 후 단위 Path를 채웠다. 그러면
+/// 글리프마다 변환된 CTM으로 따로 래스터화되고, 실제 창(Canvas 타일 + 2x 백킹 +
+/// 보드 스케일)에서는 채움 경계가 타일/픽셀 격자에 스냅되며 글리프 bbox 밖으로
+/// 1px 남는 잉크가 생겼다(4♦ 상단 핍의 세로 막대). 변환을 Path에 미리 적용해
+/// 두면 그리기 상태가 글리프마다 달라지지 않고, 여러 글리프를 한 Path로 합쳐
+/// 한 번에 채울 수 있다(`SuitArt`의 스페이드·클럽 합치기와 같은 이유).
+func suitPath(_ suit: Suit, cx: CGFloat, cy: CGFloat, size: CGFloat) -> Path? {
+    guard let unit = SuitArt.paths[suit] else { return nil }
+    let transform = CGAffineTransform(translationX: cx, y: cy).scaledBy(x: size, y: size)
+    return unit.applying(transform)
+}
+
 func drawSuit(_ ctx: inout GraphicsContext, suit: Suit, cx: CGFloat, cy: CGFloat,
               size: CGFloat, color: Color) {
-    guard let unit = SuitArt.paths[suit] else { return }
-    var local = ctx
-    local.translateBy(x: cx, y: cy)
-    local.scaleBy(x: size, y: size)
-    local.fill(unit, with: .color(color))
+    guard let path = suitPath(suit, cx: cx, cy: cy, size: size) else { return }
+    ctx.fill(path, with: .color(color))
 }
 
 func cardRect(_ rect: CGRect) -> Path {
@@ -235,10 +246,16 @@ func drawCardFace(_ ctx: inout GraphicsContext, card: Card, rect: CGRect,
 
     if card.rank.rawValue <= 10 {
         let layout = pipLayout(rank: card.rank, in: rect)
+        // 핍은 카드마다 **한 Path로 합쳐 한 번만** 채운다. 핍별 fill은 실제 창에서
+        // 채움 경계가 서로 다른 타일에 걸리며 이음매·잔여 잉크를 만들었다.
+        // 모든 글리프가 같은 방향으로 감기므로 0이 아닌 채움에서 합집합이 된다.
+        var pips = Path()
         for center in layout.centers {
-            drawSuit(&ctx, suit: card.suit, cx: center.x, cy: center.y,
-                     size: layout.size, color: color)
+            if let pip = suitPath(card.suit, cx: center.x, cy: center.y, size: layout.size) {
+                pips.addPath(pip)
+            }
         }
+        ctx.fill(pips, with: .color(color))
     } else {
         let inner = CGRect(x: x + 14, y: y + 16, width: rect.width - 28, height: rect.height - 32)
         ctx.stroke(Path(roundedRect: inner, cornerRadius: 5), with: .color(color), lineWidth: 1)
