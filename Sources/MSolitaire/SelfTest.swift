@@ -65,6 +65,20 @@ enum SelfTest {
             }
         }
 
+        // 스파이더 런 선택: 선택 테두리가 카드마다 겹쳐 그려지지 않고 런 전체를
+        // 한 번에 감싸는지 눈으로 확인하는 표본(K·Q 위, J~8 선택).
+        controller.newGame(kind: .spider)
+        clear(controller.game)
+        put(controller.game, .tableau, 0,
+            [card(.king, .hearts), card(.queen, .spades), card(.jack, .spades),
+             card(.ten, .spades), card(.nine, .spades), card(.eight, .spades)])
+        put(controller.game, .tableau, 1, [card(.two, .clubs), card(.seven, .hearts)])
+        put(controller.game, .tableau, 2, [card(.three, .diamonds), card(.six, .clubs)])
+        controller.selection = Selection(pile: PileID(.tableau, 0), index: 2)
+        controller.bump()
+        emit("spider-selection-ko", RootView(controller: controller)
+                .frame(width: Metrics.windowW, height: Metrics.windowH))
+
         controller.newGame(kind: .klondike)
         for (theme, back) in [("wine", "chevron"), ("ocean", "stars"), ("plum", "waves")] {
             controller.settings.table = theme
@@ -789,6 +803,22 @@ enum SelfTest {
             }
             expect(layout.cards.count == expected, "\(kind.rawValue) 표시 카드 수",
                    "\(layout.cards.count) / \(expected)")
+
+            // 선택 테두리는 카드별이 아니라 런 전체를 한 번에 감싼다.
+            if let last = layout.cards.last {
+                expect(layout.selectionRect(pile: last.pile, index: last.index) == last.rect,
+                       "\(kind.rawValue) 한 장 선택 테두리")
+            }
+            let piles = Dictionary(grouping: layout.cards, by: \.pile)
+            if let (pile, spots) = piles.first(where: { $0.value.count >= 3 }) {
+                let run = spots.sorted { $0.index < $1.index }
+                let rect = layout.selectionRect(pile: pile, index: run[1].index)
+                expect(rect == CGRect(x: run[1].rect.minX, y: run[1].rect.minY,
+                                      width: run[1].rect.width,
+                                      height: run.last!.rect.maxY - run[1].rect.minY),
+                       "\(kind.rawValue) 런 선택 테두리가 카드마다가 아니라 한 번",
+                       "\(rect.map { "\(Int($0.minY))~\(Int($0.maxY))" } ?? "nil")")
+            }
         }
     }
 
