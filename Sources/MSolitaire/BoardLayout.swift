@@ -50,21 +50,16 @@ struct BoardLayout {
         return nil
     }
 
-    func runRects(from pile: PileID, index: Int) -> [CGRect] {
-        cards.filter { $0.pile == pile && $0.index >= index }.map(\.rect)
-    }
-
     /// 선택 테두리 사각형. 런 선택에서 카드마다 테두리를 그리면 다음 카드의
     /// 상단 테두리가 앞 카드 면을 가로질러 줄무늬처럼 보이므로, 선택된 카드가
     /// 실제로 보이는 구간 전체를 감싸는 하나의 사각형을 돌려준다.
     /// 피라미드·트라이픽스는 더미마다 카드가 한 장이라 카드 하나 크기가 된다.
     func selectionRect(pile: PileID, index: Int) -> CGRect? {
-        let spots = cards.filter { $0.pile == pile && $0.index >= index }
-        guard let top = spots.map(\.rect.minY).min(),
-              let bottom = spots.map(\.rect.maxY).max(),
-              let left = spots.map(\.rect.minX).min(),
-              let right = spots.map(\.rect.maxX).max() else { return nil }
-        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+        var rect: CGRect?
+        for spot in cards where spot.pile == pile && spot.index >= index {
+            rect = rect.map { $0.union(spot.rect) } ?? spot.rect
+        }
+        return rect
     }
 
     func rect(of pile: PileID) -> CGRect? {
