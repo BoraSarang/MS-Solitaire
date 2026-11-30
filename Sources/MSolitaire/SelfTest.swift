@@ -79,6 +79,39 @@ enum SelfTest {
         emit("spider-selection-ko", RootView(controller: controller)
                 .frame(width: Metrics.windowW, height: Metrics.windowH))
 
+        // 클론다이크·프리셀도 같은 런 선택 경로를 쓴다. 카드마다 테두리가 겹치지
+        // 않는지 함께 확인하는 표본(두 게임 모두 K·Q 위, J~8 선택).
+        for kind in [GameKind.klondike, .freeCell] {
+            controller.newGame(kind: kind)
+            clear(controller.game)
+            put(controller.game, .tableau, 0,
+                [card(.king, .hearts), card(.queen, .spades), card(.jack, .hearts),
+                 card(.ten, .spades), card(.nine, .hearts), card(.eight, .spades)])
+            controller.selection = Selection(pile: PileID(.tableau, 0), index: 2)
+            controller.bump()
+            emit("\(kind.rawValue)-selection-ko", RootView(controller: controller)
+                    .frame(width: Metrics.windowW, height: Metrics.windowH))
+        }
+
+        // 피라미드는 더미당 카드 한 장이라 선택이 겹치지 않는다. 한 장 선택
+        // 테두리가 그대로 그려지는지 확인하는 표본.
+        // 보물 카드는 금색 고리가 함께 그려져 선택 테두리와 구분이 어려우므로
+        // 아래 줄부터 보물이 아닌 카드를 골라 선택 테두리만 보이게 한다.
+        // 트라이픽스는 선택 상태 없이 누르는 즉시 카드를 걷으므로 해당 없음.
+        controller.newGame(kind: .pyramid)
+        let pyramidTarget = (0..<Pyramid.slotCount).reversed()
+            .map { PileID(.pyramid, $0) }
+            .first { id in
+                guard let card = controller.game.pile(id).first else { return false }
+                return !controller.isTreasure(card)
+            }
+        if let pile = pyramidTarget {
+            controller.selection = Selection(pile: pile, index: 0)
+        }
+        controller.bump()
+        emit("pyramid-selection-ko", RootView(controller: controller)
+                .frame(width: Metrics.windowW, height: Metrics.windowH))
+
         controller.newGame(kind: .klondike)
         for (theme, back) in [("wine", "chevron"), ("ocean", "stars"), ("plum", "waves")] {
             controller.settings.table = theme
