@@ -34,6 +34,16 @@ public struct SolverStep: Sendable, Hashable, CustomStringConvertible {
         case wasteToColumn(column: Int)
         case columnToFoundation(column: Int, foundation: Int)
         case columnToColumn(from: Int, count: Int, to: Int)
+        // 프리셀
+        case cellToFoundation(cell: Int, foundation: Int)
+        case cellToColumn(cell: Int, column: Int)
+        case columnToCell(column: Int, cell: Int)
+        // 피라미드: 슬롯·스톡·웨이스트에서 짝(또는 King 단독)을 걷어낸다.
+        case pyramidRemove(slots: [Int], stock: Bool, waste: Bool)
+        // 트라이픽스: 피크 슬롯 카드를 웨이스트로 옮긴다.
+        case peakToWaste(slot: Int)
+        // 스파이더: 스톡 10장 딜.
+        case stockDeal
     }
 
     public let kind: Kind
@@ -49,6 +59,16 @@ public struct SolverStep: Sendable, Hashable, CustomStringConvertible {
         case .columnToFoundation(let c, let f): return "column[\(c)]→foundation[\(f)]"
         case .columnToColumn(let from, let count, let to):
             return "column[\(from)]×\(count)→column[\(to)]"
+        case .cellToFoundation(let c, let f): return "cell[\(c)]→foundation[\(f)]"
+        case .cellToColumn(let c, let col): return "cell[\(c)]→column[\(col)]"
+        case .columnToCell(let col, let c): return "column[\(col)]→cell[\(c)]"
+        case .pyramidRemove(let slots, let stock, let waste):
+            var parts = slots.map { "pyramid[\($0)]" }
+            if stock { parts.append("stock") }
+            if waste { parts.append("waste") }
+            return parts.joined(separator: "+") + " 제거"
+        case .peakToWaste(let slot): return "peak[\(slot)]→waste"
+        case .stockDeal: return "stock deal"
         }
     }
 }
@@ -87,21 +107,33 @@ public enum Solvability {
                            elapsed: Date().timeIntervalSince(begin))
     }
 
-    /// `solve`와 같지만 승리까지의 이동을 함께 돌려준다.
-    /// 현재는 클론다이크만 이동 기록을 지원한다.
-    /// `depthPenalty`는 탐색 우선순위에서 수 길이를 얼마나 깎을지다.
+    /// `solve`와 같지만 승리까지의 이동을 함께 돌려준다. 5게임 모두 지원한다.
+    /// `depthPenalty`는 클론다이크에서 탐색 우선순위의 수 길이 감점으로만 쓰인다.
     /// 0이면 기존 점수만 쓰고, 크게 잡으면 짧은 경로를 먼저 찾는다.
     public static func solveWithSteps(kind: GameKind, seed: UInt64,
                                       options: GameOptions = .standard,
                                       nodeLimit: Int = defaultNodeLimit,
                                       depthPenalty: Int = 0) -> SolveReport {
-        guard kind == .klondike else {
-            return solve(kind: kind, seed: seed, options: options, nodeLimit: nodeLimit)
-        }
         let begin = Date()
-        let result = KlondikeSolver(seed: seed, options: options,
+        let result: SearchResult
+        switch kind {
+        case .pyramid:
+            result = PyramidSolver(seed: seed, nodeLimit: nodeLimit,
+                                   recordSteps: true).run()
+        case .triPeaks:
+            result = TriPeaksSolver(seed: seed, nodeLimit: nodeLimit,
+                                    recordSteps: true).run()
+        case .freeCell:
+            result = FreeCellSolver(seed: seed, nodeLimit: nodeLimit,
+                                    recordSteps: true).run()
+        case .klondike:
+            result = KlondikeSolver(seed: seed, options: options,
                                     nodeLimit: nodeLimit, recordSteps: true,
                                     depthPenalty: depthPenalty).run()
+        case .spider:
+            result = SpiderSolver(seed: seed, options: options,
+                                  nodeLimit: nodeLimit, recordSteps: true).run()
+        }
         return SolveReport(solved: result.solved, nodes: result.nodes,
                            depth: result.depth,
                            elapsed: Date().timeIntervalSince(begin),
@@ -195,13 +227,17 @@ private final class PyramidSolver {
 
     private let seed: UInt64
     private let nodeLimit: Int
+    private let recordSteps: Bool
     private var nodes = 0
     private var visited: Set<State> = []
     private var bestDepth = 0
+    /// 현재 탐색 경로. 성공 시 승리 경로로 남는다.
+    private var steps: [SolverStep.Kind] = []
 
-    init(seed: UInt64, nodeLimit: Int) {
+    init(seed: UInt64, nodeLimit: Int, recordSteps: Bool = false) {
         self.seed = seed
         self.nodeLimit = nodeLimit
+        self.recordSteps = recordSteps
     }
 
     func run() -> SearchResult {
@@ -214,7 +250,17 @@ private final class PyramidSolver {
         let initial = State(mask: mask, stock: stock, waste: [], passes: 0)
         visited.reserveCapacity(min(nodeLimit, 120_000))
         let solved = dfs(initial, depth: 0)
-        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth)
+        let recorded = recordSteps ? steps.map(SolverStep.init) : []
+        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth,
+                            steps: recorded)
+    }
+
+    /// 한 수를 경로에 쌓고 하위 탐색을 시도한다. 실패하면 되돌린다.
+    private func attempt(_ step: SolverStep.Kind, _ next: State, depth: Int) -> Bool {
+        steps.append(step)
+        if dfs(next, depth: depth + 1) { return true }
+        steps.removeLast()
+        return false
     }
 
     private func dfs(_ state: State, depth: Int) -> Bool {
@@ -239,7 +285,7 @@ private final class PyramidSolver {
             var next = state
             let card = next.stock.removeLast()
             next.waste.append(card)
-            if dfs(next, depth: depth + 1) { return true }
+            if attempt(.draw, next, depth: depth) { return true }
         }
 
         // 4) 웨이스트 재순환(총 3패스).
@@ -248,7 +294,7 @@ private final class PyramidSolver {
             next.stock = state.waste.reversed()
             next.waste = []
             next.passes += 1
-            if dfs(next, depth: depth + 1) { return true }
+            if attempt(.recycle, next, depth: depth) { return true }
         }
         return false
     }
@@ -290,7 +336,8 @@ private final class PyramidSolver {
         for i in slots where slotCard(i) % 13 == 12 {
             var next = state
             next.mask &= ~(1 << UInt32(i))
-            if dfs(next, depth: depth + 1) { return true }
+            let step = SolverStep.Kind.pyramidRemove(slots: [i], stock: false, waste: false)
+            if attempt(step, next, depth: depth) { return true }
         }
         // 피라미드끼리 합 13.
         for a in 0..<slots.count {
@@ -299,7 +346,9 @@ private final class PyramidSolver {
                     var next = state
                     next.mask &= ~(1 << UInt32(slots[a]))
                     next.mask &= ~(1 << UInt32(slots[b]))
-                    if dfs(next, depth: depth + 1) { return true }
+                    let step = SolverStep.Kind.pyramidRemove(
+                        slots: [slots[a], slots[b]], stock: false, waste: false)
+                    if attempt(step, next, depth: depth) { return true }
                 }
             }
         }
@@ -314,12 +363,14 @@ private final class PyramidSolver {
         if stockRank == 13 {
             var next = state
             _ = next.stock.popLast()
-            if dfs(next, depth: depth + 1) { return true }
+            let step = SolverStep.Kind.pyramidRemove(slots: [], stock: true, waste: false)
+            if attempt(step, next, depth: depth) { return true }
         }
         if wasteRank == 13 {
             var next = state
             _ = next.waste.popLast()
-            if dfs(next, depth: depth + 1) { return true }
+            let step = SolverStep.Kind.pyramidRemove(slots: [], stock: false, waste: true)
+            if attempt(step, next, depth: depth) { return true }
         }
 
         // 슬롯 + 스톡/웨이스트.
@@ -329,13 +380,15 @@ private final class PyramidSolver {
                 var next = state
                 next.mask &= ~(1 << UInt32(i))
                 _ = next.stock.popLast()
-                if dfs(next, depth: depth + 1) { return true }
+                let step = SolverStep.Kind.pyramidRemove(slots: [i], stock: true, waste: false)
+                if attempt(step, next, depth: depth) { return true }
             }
             if let wasteRank, value + wasteRank == 13 {
                 var next = state
                 next.mask &= ~(1 << UInt32(i))
                 _ = next.waste.popLast()
-                if dfs(next, depth: depth + 1) { return true }
+                let step = SolverStep.Kind.pyramidRemove(slots: [i], stock: false, waste: true)
+                if attempt(step, next, depth: depth) { return true }
             }
         }
 
@@ -344,7 +397,8 @@ private final class PyramidSolver {
             var next = state
             _ = next.stock.popLast()
             _ = next.waste.popLast()
-            if dfs(next, depth: depth + 1) { return true }
+            let step = SolverStep.Kind.pyramidRemove(slots: [], stock: true, waste: true)
+            if attempt(step, next, depth: depth) { return true }
         }
         return false
     }
@@ -363,14 +417,17 @@ private final class TriPeaksSolver {
 
     private let seed: UInt64
     private let nodeLimit: Int
+    private let recordSteps: Bool
     private var nodes = 0
     private var visited: Set<State> = []
     private var bestDepth = 0
     private var stock: [UInt8] = []
+    private var steps: [SolverStep.Kind] = []
 
-    init(seed: UInt64, nodeLimit: Int) {
+    init(seed: UInt64, nodeLimit: Int, recordSteps: Bool = false) {
         self.seed = seed
         self.nodeLimit = nodeLimit
+        self.recordSteps = recordSteps
     }
 
     func run() -> SearchResult {
@@ -386,7 +443,16 @@ private final class TriPeaksSolver {
                             waste: UInt8(deck[TriPeaks.slotCount].rank.rawValue))
         visited.reserveCapacity(min(nodeLimit, 120_000))
         let solved = dfs(initial, depth: 0)
-        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth)
+        let recorded = recordSteps ? steps.map(SolverStep.init) : []
+        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth,
+                            steps: recorded)
+    }
+
+    private func attempt(_ step: SolverStep.Kind, _ next: State, depth: Int) -> Bool {
+        steps.append(step)
+        if dfs(next, depth: depth + 1) { return true }
+        steps.removeLast()
+        return false
     }
 
     private func dfs(_ state: State, depth: Int) -> Bool {
@@ -410,14 +476,14 @@ private final class TriPeaksSolver {
             var next = state
             next.mask &= ~(1 << UInt32(slot))
             next.waste = UInt8(cardRank(slotRanks[slot]))
-            if dfs(next, depth: depth + 1) { return true }
+            if attempt(.peakToWaste(slot: slot), next, depth: depth) { return true }
         }
 
         if state.stockIndex < stock.count {
             var next = state
             next.waste = stock[state.stockIndex]
             next.stockIndex += 1
-            if dfs(next, depth: depth + 1) { return true }
+            if attempt(.draw, next, depth: depth) { return true }
         }
         return false
     }
@@ -463,14 +529,21 @@ private final class FreeCellSolver {
 
     private let seed: UInt64
     private let nodeLimit: Int
+    private let recordSteps: Bool
     private var nodes = 0
     private var visited: Set<State> = []
     private var bestDepth = 0
     private let empty: UInt8 = 255
+    /// `recordSteps`일 때만 채운다. 상태 → (부모 상태, 그 상태로 온 수들).
+    /// `autoplaySafe`가 강제로 올린 카드도 함께 담는다.
+    private var parents: [State: (parent: State, steps: [SolverStep.Kind])] = [:]
+    /// 그리디 계열이 찾은 승리 경로.
+    private var solutionSteps: [SolverStep.Kind] = []
 
-    init(seed: UInt64, nodeLimit: Int) {
+    init(seed: UInt64, nodeLimit: Int, recordSteps: Bool = false) {
         self.seed = seed
         self.nodeLimit = nodeLimit
+        self.recordSteps = recordSteps
     }
 
     func run() -> SearchResult {
@@ -484,22 +557,28 @@ private final class FreeCellSolver {
                             foundations: Array(repeating: 0, count: 4))
         // 빠른 그리디 플레이아웃을 먼저 시도한다. 승리 한 줄만 찾으면 된다.
         if greedy(initial, restarts: 160) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+            return SearchResult(solved: true, nodes: nodes, depth: bestDepth,
+                                steps: recordSteps ? solutionSteps.map(SolverStep.init) : [])
         }
         if greedyLookahead(initial, restarts: 60) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+            return SearchResult(solved: true, nodes: nodes, depth: bestDepth,
+                                steps: recordSteps ? solutionSteps.map(SolverStep.init) : [])
         }
         if bestFirst(initial) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+            return SearchResult(solved: true, nodes: nodes, depth: bestDepth,
+                                steps: recordSteps ? solutionSteps.map(SolverStep.init) : [])
         }
         visited.reserveCapacity(min(nodeLimit, 120_000))
-        let solved = dfs(initial, depth: 0)
-        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth)
+        var steps: [SolverStep.Kind] = []
+        let solved = dfs(initial, depth: 0, steps: &steps)
+        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth,
+                            steps: recordSteps ? steps.map(SolverStep.init) : [])
     }
 
     private func bestFirst(_ initial: State) -> Bool {
         var start = initial
-        autoplaySafe(&start)
+        let forced = autoplaySafe(&start)
+        if recordSteps { parents[start] = (initial, forced) }
         var heap = MaxHeap<State>()
         var seen: Set<State> = [start]
         heap.push(start, score: evaluate(start))
@@ -511,17 +590,22 @@ private final class FreeCellSolver {
             if expanded > nodeLimit { return false }
             if isWon(state) {
                 bestDepth = max(bestDepth, expanded)
+                solutionSteps = path(to: state, from: initial)
                 return true
             }
             for move in candidateMoves(state) {
                 var next = state
-                move.apply(&next)
-                autoplaySafe(&next)
+                apply(move.step, to: &next)
+                let extra = autoplaySafe(&next)
+                let taken = [move.step] + extra
                 if isWon(next) {
                     bestDepth = max(bestDepth, expanded)
+                    if recordSteps { parents[next] = (state, taken) }
+                    solutionSteps = path(to: next, from: initial)
                     return true
                 }
                 if seen.insert(next).inserted {
+                    if recordSteps { parents[next] = (state, taken) }
                     heap.push(next, score: evaluate(next))
                 }
             }
@@ -529,14 +613,32 @@ private final class FreeCellSolver {
         return false
     }
 
+    /// 부모 사슬을 따라 승리 상태에서 초기 상태까지 거슬러 올라간다.
+    private func path(to goal: State, from initial: State) -> [SolverStep.Kind] {
+        guard recordSteps else { return [] }
+        var chunks: [[SolverStep.Kind]] = []
+        var cursor = goal
+        while cursor != initial {
+            guard let entry = parents[cursor] else { return [] }
+            chunks.append(entry.steps)
+            cursor = entry.parent
+        }
+        var result: [SolverStep.Kind] = []
+        for chunk in chunks.reversed() { result.append(contentsOf: chunk) }
+        return result
+    }
+
     private func greedyLookahead(_ initial: State, restarts: Int) -> Bool {
         for restart in 0..<restarts {
             var state = initial
+            var history: [SolverStep.Kind] = []
             var rng = SeededRandom(seed: seed &+ UInt64(restart &* 104729))
             for _ in 0..<280 {
-                autoplaySafe(&state)
+                let forced = autoplaySafe(&state)
+                if recordSteps { history.append(contentsOf: forced) }
                 if isWon(state) {
                     bestDepth = max(bestDepth, restart)
+                    if recordSteps { solutionSteps = history }
                     return true
                 }
                 let moves = candidateMoves(state)
@@ -545,7 +647,7 @@ private final class FreeCellSolver {
                 var best: [Int] = []
                 for (index, move) in moves.enumerated() {
                     var next = state
-                    move.apply(&next)
+                    apply(move.step, to: &next)
                     autoplaySafe(&next)
                     let score = evaluate(next)
                     if score > bestScore {
@@ -556,7 +658,8 @@ private final class FreeCellSolver {
                     }
                 }
                 guard let chosen = best.randomElement(using: &rng) else { break }
-                moves[chosen].apply(&state)
+                apply(moves[chosen].step, to: &state)
+                if recordSteps { history.append(moves[chosen].step) }
                 nodes += 1
             }
         }
@@ -592,11 +695,15 @@ private final class FreeCellSolver {
     private func greedy(_ initial: State, restarts: Int) -> Bool {
         for restart in 0..<restarts {
             var state = initial
+            var seen: Set<State> = [state]
+            var history: [SolverStep.Kind] = []
             var rng = SeededRandom(seed: seed &+ UInt64(restart &* 7919))
             for _ in 0..<320 {
-                autoplaySafe(&state)
+                let forced = autoplaySafe(&state)
+                if recordSteps { history.append(contentsOf: forced) }
                 if isWon(state) {
                     bestDepth = max(bestDepth, restart)
+                    if recordSteps { solutionSteps = history }
                     return true
                 }
                 let moves = candidateMoves(state)
@@ -609,7 +716,24 @@ private final class FreeCellSolver {
                     let roll = Int(rng.next() % 100)
                     pick = roll < 70 ? 0 : (roll < 92 ? 1 : min(2, limit - 1))
                 }
-                moves[pick].apply(&state)
+                var next = state
+                var taken: [SolverStep.Kind] = []
+                var applied = false
+                for attempt in 0..<moves.count {
+                    let index = (pick + attempt) % moves.count
+                    var candidate = state
+                    apply(moves[index].step, to: &candidate)
+                    let extra = autoplaySafe(&candidate)
+                    if seen.insert(candidate).inserted {
+                        next = candidate
+                        taken = [moves[index].step] + extra
+                        applied = true
+                        break
+                    }
+                }
+                guard applied else { break }
+                state = next
+                if recordSteps { history.append(contentsOf: taken) }
                 nodes += 1
             }
         }
@@ -634,11 +758,21 @@ private final class FreeCellSolver {
         return (emptyCells(state) + 1) * (1 << min(columns, 10))
     }
 
-    private func dfs(_ state: State, depth: Int) -> Bool {
+    private func dfs(_ state: State, depth: Int,
+                     steps: inout [SolverStep.Kind]) -> Bool {
         var state = state
-        autoplaySafe(&state)
+        let forced = autoplaySafe(&state)
+        let base = steps.count
+        if recordSteps { steps.append(contentsOf: forced) }
+        var solved = false
+        defer {
+            if !solved && steps.count > base {
+                steps.removeLast(steps.count - base)
+            }
+        }
         if isWon(state) {
             bestDepth = max(bestDepth, depth)
+            solved = true
             return true
         }
         nodes += 1
@@ -650,33 +784,34 @@ private final class FreeCellSolver {
         let moves = candidateMoves(state)
         for move in moves {
             var next = state
-            move.apply(&next)
-            if dfs(next, depth: depth + 1) { return true }
+            apply(move.step, to: &next)
+            steps.append(move.step)
+            if dfs(next, depth: depth + 1, steps: &steps) {
+                solved = true
+                return true
+            }
+            steps.removeLast()
         }
         return false
     }
 
-    private func candidateMoves(_ state: State) -> [(score: Int, apply: (inout State) -> Void)] {
-        var moves: [(score: Int, apply: (inout State) -> Void)] = []
+    private func candidateMoves(_ state: State) -> [(score: Int, step: SolverStep.Kind)] {
+        var moves: [(score: Int, step: SolverStep.Kind)] = []
 
         // 1) 파운데이션(안전하지 않은 카드도 후보에 넣는다).
         for c in 0..<8 {
             guard let top = state.columns[c].last else { continue }
             let suit = cardSuit(top)
             guard Int(state.foundations[suit]) + 1 == cardRank(top) else { continue }
-            moves.append((120 + cardRank(top), { next in
-                next.columns[c].removeLast()
-                next.foundations[suit] += 1
-            }))
+            moves.append((120 + cardRank(top),
+                          .columnToFoundation(column: c, foundation: suit)))
         }
         for i in 0..<4 where state.cells[i] != empty {
             let code = state.cells[i]
             let suit = cardSuit(code)
             guard Int(state.foundations[suit]) + 1 == cardRank(code) else { continue }
-            moves.append((110 + cardRank(code), { next in
-                next.cells[i] = self.empty
-                next.foundations[suit] += 1
-            }))
+            moves.append((110 + cardRank(code),
+                          .cellToFoundation(cell: i, foundation: suit)))
         }
 
         // 2) 열 → 열. 카드를 드러내거나 열을 비우는 수를 우선한다.
@@ -707,11 +842,7 @@ private final class FreeCellSolver {
                     } ?? false
                     let score = (reveals ? 300 : 0) + (empties ? 200 : 0)
                         + (sameSuit ? 60 : 0) + k
-                    moves.append((score, { next in
-                        let run = Array(next.columns[from].suffix(k))
-                        next.columns[from].removeLast(k)
-                        next.columns[to].append(contentsOf: run)
-                    }))
+                    moves.append((score, .columnToColumn(from: from, count: k, to: to)))
                 }
             }
         }
@@ -721,10 +852,7 @@ private final class FreeCellSolver {
             guard let top = state.columns[c].last else { continue }
             if let slot = state.cells.firstIndex(where: { $0 == empty }) {
                 let score = state.columns[c].count > 1 ? 40 : 10
-                moves.append((score, { next in
-                    next.columns[c].removeLast()
-                    next.cells[slot] = top
-                }))
+                moves.append((score, .columnToCell(column: c, cell: slot)))
             }
         }
 
@@ -736,18 +864,42 @@ private final class FreeCellSolver {
                 let sameSuit = state.columns[c].last.map {
                     cardSuit($0) == cardSuit(code)
                 } ?? false
-                moves.append(((sameSuit ? 80 : 30), { next in
-                    next.cells[i] = self.empty
-                    next.columns[c].append(code)
-                }))
+                moves.append((sameSuit ? 80 : 30, .cellToColumn(cell: i, column: c)))
             }
         }
         moves.sort { $0.score > $1.score }
         return moves
     }
 
+    /// 솔버 상태에 한 수를 적용한다. 실제 엔진과 같은 규칙을 따른다.
+    private func apply(_ step: SolverStep.Kind, to state: inout State) {
+        switch step {
+        case .columnToFoundation(let column, let foundation):
+            state.columns[column].removeLast()
+            state.foundations[foundation] += 1
+        case .cellToFoundation(let cell, let foundation):
+            state.cells[cell] = empty
+            state.foundations[foundation] += 1
+        case .columnToColumn(let from, let count, let to):
+            let run = Array(state.columns[from].suffix(count))
+            state.columns[from].removeLast(count)
+            state.columns[to].append(contentsOf: run)
+        case .columnToCell(let column, let cell):
+            state.cells[cell] = state.columns[column].removeLast()
+        case .cellToColumn(let cell, let column):
+            let code = state.cells[cell]
+            state.cells[cell] = empty
+            state.columns[column].append(code)
+        default:
+            break
+        }
+    }
+
     /// 안전한 파운데이션 이동은 강제로 처리해 탐색 폭을 줄인다.
-    private func autoplaySafe(_ state: inout State) {
+    /// 경로를 기록할 때를 위해 실제로 올린 카드를 돌려준다.
+    @discardableResult
+    private func autoplaySafe(_ state: inout State) -> [SolverStep.Kind] {
+        var steps: [SolverStep.Kind] = []
         var changed = true
         while changed {
             changed = false
@@ -759,6 +911,7 @@ private final class FreeCellSolver {
                       isSafeToFoundation(top, state: state) else { continue }
                 state.columns[c].removeLast()
                 state.foundations[suit] += 1
+                steps.append(.columnToFoundation(column: c, foundation: suit))
                 changed = true
             }
             for i in 0..<4 where state.cells[i] != empty {
@@ -769,9 +922,11 @@ private final class FreeCellSolver {
                       isSafeToFoundation(code, state: state) else { continue }
                 state.cells[i] = empty
                 state.foundations[suit] += 1
+                steps.append(.cellToFoundation(cell: i, foundation: suit))
                 changed = true
             }
         }
+        return steps
     }
 
     private func isSafeToFoundation(_ code: UInt8, state: State) -> Bool {
@@ -982,6 +1137,9 @@ private final class KlondikeSolver {
             state.columns[from].removeLast(count)
             state.columns[to].append(contentsOf: run)
             flipIfNeeded(&state, column: from)
+        default:
+            // 클론다이크는 나머지 게임 전용 수를 만들지 않는다.
+            break
         }
     }
 
@@ -1095,15 +1253,22 @@ private final class SpiderSolver {
     private let seed: UInt64
     private let suits: Int
     private let nodeLimit: Int
+    private let recordSteps: Bool
     private var nodes = 0
     private var visited: Set<State> = []
     private var bestDepth = 0
     private var stock: [UInt8] = []
+    /// `recordSteps`일 때만 채운다. 상태 → (부모 상태, 그 상태로 온 수).
+    private var parents: [State: (parent: State, steps: [SolverStep.Kind])] = [:]
+    /// 그리디 계열이 찾은 승리 경로.
+    private var solutionSteps: [SolverStep.Kind] = []
 
-    init(seed: UInt64, options: GameOptions, nodeLimit: Int) {
+    init(seed: UInt64, options: GameOptions, nodeLimit: Int,
+         recordSteps: Bool = false) {
         self.seed = seed
         self.suits = options.spiderSuits
         self.nodeLimit = nodeLimit
+        self.recordSteps = recordSteps
     }
 
     func run() -> SearchResult {
@@ -1128,23 +1293,30 @@ private final class SpiderSolver {
             let restarts = suits >= 4 ? max(1_200, nodeLimit / 120)
                                        : max(700, nodeLimit / 220)
             if greedy(initial, restarts: restarts) {
-                return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+                return solvedResult()
             }
         } else if greedy(initial, restarts: 260) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+            return solvedResult()
         }
         if suits >= 2, beamSearch(initial, width: 200) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+            return solvedResult()
         }
         if suits >= 2, greedyLookahead(initial, restarts: 100) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+            return solvedResult()
         }
         if bestFirst(initial) {
-            return SearchResult(solved: true, nodes: nodes, depth: bestDepth)
+            return solvedResult()
         }
         visited.reserveCapacity(min(nodeLimit, 120_000))
-        let solved = dfs(initial, depth: 0)
-        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth)
+        var steps: [SolverStep.Kind] = []
+        let solved = dfs(initial, depth: 0, steps: &steps)
+        return SearchResult(solved: solved, nodes: nodes, depth: bestDepth,
+                            steps: recordSteps ? steps.map(SolverStep.init) : [])
+    }
+
+    private func solvedResult() -> SearchResult {
+        SearchResult(solved: true, nodes: nodes, depth: bestDepth,
+                     steps: recordSteps ? solutionSteps.map(SolverStep.init) : [])
     }
 
     /// 폭 width의 빔을 유지하며 승리 상태를 찾는다. 중복 상태는 버린다.
@@ -1158,12 +1330,14 @@ private final class SpiderSolver {
             for state in beam {
                 for move in candidateMoves(state) {
                     var next = state
-                    move.apply(&next)
+                    apply(move.step, to: &next)
                     normalize(&next)
                     nodes += 1
                     if nodes > nodeLimit { return false }
+                    if recordSteps { parents[next] = (state, [move.step]) }
                     if next.completed == 8 {
                         bestDepth = max(bestDepth, layer)
+                        solutionSteps = path(to: next, from: initial)
                         return true
                     }
                     if seen.insert(next).inserted {
@@ -1178,13 +1352,30 @@ private final class SpiderSolver {
         return false
     }
 
+    /// 부모 사슬을 따라 승리 상태에서 초기 상태까지 거슬러 올라간다.
+    private func path(to goal: State, from initial: State) -> [SolverStep.Kind] {
+        guard recordSteps else { return [] }
+        var chunks: [[SolverStep.Kind]] = []
+        var cursor = goal
+        while cursor != initial {
+            guard let entry = parents[cursor] else { return [] }
+            chunks.append(entry.steps)
+            cursor = entry.parent
+        }
+        var result: [SolverStep.Kind] = []
+        for chunk in chunks.reversed() { result.append(contentsOf: chunk) }
+        return result
+    }
+
     private func greedyLookahead(_ initial: State, restarts: Int) -> Bool {
         for restart in 0..<restarts {
             var state = initial
+            var history: [SolverStep.Kind] = []
             var rng = SeededRandom(seed: seed &+ UInt64(restart &* 99991))
             for _ in 0..<280 {
                 if state.completed == 8 {
                     bestDepth = max(bestDepth, restart)
+                    if recordSteps { solutionSteps = history }
                     return true
                 }
                 let moves = candidateMoves(state)
@@ -1192,7 +1383,7 @@ private final class SpiderSolver {
                 var scored: [(score: Int, index: Int)] = []
                 for (index, move) in moves.enumerated() {
                     var next = state
-                    move.apply(&next)
+                    apply(move.step, to: &next)
                     normalize(&next)
                     nodes += 1
                     if nodes > nodeLimit { return false }
@@ -1201,8 +1392,9 @@ private final class SpiderSolver {
                 scored.sort { $0.score > $1.score }
                 let top = min(3, scored.count)
                 let pick = top == 1 ? 0 : Int(rng.next() % UInt64(top))
-                moves[scored[pick].index].apply(&state)
+                apply(moves[scored[pick].index].step, to: &state)
                 normalize(&state)
+                if recordSteps { history.append(moves[scored[pick].index].step) }
             }
         }
         return false
@@ -1245,11 +1437,13 @@ private final class SpiderSolver {
         for restart in 0..<restarts {
             var state = initial
             var seen: Set<State> = [state]
+            var history: [SolverStep.Kind] = []
             var rng = SeededRandom(seed: seed &+ UInt64(restart &* 15485863))
             let weights = Weights.random(&rng)
             for _ in 0..<420 {
                 if state.completed == 8 {
                     bestDepth = max(bestDepth, restart)
+                    if recordSteps { solutionSteps = history }
                     return true
                 }
                 let moves = candidateMoves(state, weights: weights)
@@ -1265,20 +1459,23 @@ private final class SpiderSolver {
                                         : Int(rng.next() % UInt64(moves.count))))
                 }
                 var next = state
+                var taken: SolverStep.Kind?
                 var applied = false
                 for attempt in 0..<moves.count {
                     let index = (pick + attempt) % moves.count
                     var candidate = state
-                    moves[index].apply(&candidate)
+                    apply(moves[index].step, to: &candidate)
                     normalize(&candidate)
                     if seen.insert(candidate).inserted {
                         next = candidate
+                        taken = moves[index].step
                         applied = true
                         break
                     }
                 }
                 guard applied else { break }
                 state = next
+                if recordSteps, let taken { history.append(taken) }
                 nodes += 1
             }
         }
@@ -1297,14 +1494,17 @@ private final class SpiderSolver {
             if expanded > nodeLimit { return false }
             if state.completed == 8 {
                 bestDepth = max(bestDepth, expanded)
+                solutionSteps = path(to: state, from: initial)
                 return true
             }
             for move in candidateMoves(state) {
                 var next = state
-                move.apply(&next)
+                apply(move.step, to: &next)
                 normalize(&next)
+                if recordSteps { parents[next] = (state, [move.step]) }
                 if next.completed == 8 {
                     bestDepth = max(bestDepth, expanded)
+                    solutionSteps = path(to: next, from: initial)
                     return true
                 }
                 if seen.insert(next).inserted {
@@ -1348,7 +1548,8 @@ private final class SpiderSolver {
         return score
     }
 
-    private func dfs(_ state: State, depth: Int) -> Bool {
+    private func dfs(_ state: State, depth: Int,
+                     steps: inout [SolverStep.Kind]) -> Bool {
         if state.completed == 8 {
             bestDepth = max(bestDepth, depth)
             return true
@@ -1361,16 +1562,18 @@ private final class SpiderSolver {
 
         for move in candidateMoves(state) {
             var next = state
-            move.apply(&next)
+            apply(move.step, to: &next)
             normalize(&next)
-            if dfs(next, depth: depth + 1) { return true }
+            steps.append(move.step)
+            if dfs(next, depth: depth + 1, steps: &steps) { return true }
+            steps.removeLast()
         }
         return false
     }
 
     private func candidateMoves(_ state: State,
-                                weights: Weights = Weights()) -> [(score: Int, apply: (inout State) -> Void)] {
-        var moves: [(score: Int, apply: (inout State) -> Void)] = []
+                                weights: Weights = Weights()) -> [(score: Int, step: SolverStep.Kind)] {
+        var moves: [(score: Int, step: SolverStep.Kind)] = []
         for from in 0..<10 {
             let visible = faceUpCount(state, from)
             guard visible > 0 else { continue }
@@ -1417,26 +1620,35 @@ private final class SpiderSolver {
                         + (sameSuit ? weights.sameSuit : 0)
                         + (state.columns[to].isEmpty ? weights.empty : 0)
                         + (clears ? weights.clear : 0) + k - breakPenalty
-                    moves.append((score, { next in
-                        let run = Array(next.columns[from].suffix(k))
-                        next.columns[from].removeLast(k)
-                        next.columns[to].append(contentsOf: run)
-                        self.flipIfNeeded(&next, column: from)
-                    }))
+                    moves.append((score, .columnToColumn(from: from, count: k, to: to)))
                 }
             }
         }
         if state.stockRemaining >= 10 && state.columns.allSatisfy({ !$0.isEmpty }) {
-            moves.append((weights.stock, { next in
-                let start = next.stockRemaining - 10
-                for i in 0..<10 {
-                    next.columns[i].append(self.stock[start + i])
-                }
-                next.stockRemaining -= 10
-            }))
+            moves.append((weights.stock, .stockDeal))
         }
         moves.sort { $0.score > $1.score }
         return moves
+    }
+
+    /// 솔버 상태에 한 수를 적용한다. 실제 엔진과 같은 규칙을 따른다.
+    private func apply(_ step: SolverStep.Kind, to state: inout State) {
+        switch step {
+        case .columnToColumn(let from, let count, let to):
+            let run = Array(state.columns[from].suffix(count))
+            state.columns[from].removeLast(count)
+            state.columns[to].append(contentsOf: run)
+            flipIfNeeded(&state, column: from)
+        case .stockDeal:
+            let start = state.stockRemaining - 10
+            for i in 0..<10 {
+                state.columns[i].append(stock[start + i])
+            }
+            state.stockRemaining -= 10
+        default:
+            // 스파이더는 나머지 게임 전용 수를 만들지 않는다.
+            break
+        }
     }
 
     private func faceUpCount(_ state: State, _ column: Int) -> Int {
