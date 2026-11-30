@@ -418,18 +418,11 @@ struct BoardView: View {
     }
 
     private func drawSelection(_ ctx: inout GraphicsContext) {
-        guard let selection = controller.selection else { return }
-        let rects: [CGRect]
-        if controller.kind == .pyramid || controller.kind == .triPeaks {
-            rects = layout.cards.filter { $0.pile == selection.pile }.map(\.rect)
-        } else {
-            rects = layout.cards
-                .filter { $0.pile == selection.pile && $0.index >= selection.index }
-                .map(\.rect)
-        }
-        for rect in rects {
-            drawHighlight(&ctx, rect: rect)
-        }
+        guard let selection = controller.selection,
+              let rect = layout.selectionRect(pile: selection.pile,
+                                              index: selection.index)
+        else { return }
+        drawHighlight(&ctx, rect: rect)
     }
 
     private func drawHint(_ ctx: inout GraphicsContext) {
