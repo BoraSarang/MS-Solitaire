@@ -431,15 +431,17 @@ struct PuzzleDef: Identifiable, Equatable, Sendable {
 enum PuzzleCatalog {
     static let perGame = 3
 
-    /// 기준 이동 수(par). 클론다이크는 `swift run MS-Solitaire --audit-puzzles`로
-    /// 실제 엔진 재생 승리를 확인한 경로(감점 100: 134·140·182수)에 15% 이상 여유를
-    /// 더해 5단위로 올림했다. 시드·옵션을 바꾸면 감사로 다시 맞춘다.
+    /// 기준 이동 수(par). `swift run MS-Solitaire --audit-puzzles --depth-penalty 100`로
+    /// 실제 엔진 재생 승리를 확인한 경로에 15% 이상 여유를 더해 5단위로 올림했다.
+    /// 실측(감점 100) — 클론다이크 134·140·182 · 프리셀 135·108·193 ·
+    /// 스파이더 140·177·228 · 피라미드 52·53·56 · 트라이픽스 51·49·43.
+    /// 시드·옵션을 바꾸면 감사로 다시 맞춘다.
     private static let pars: [GameKind: [Int]] = [
         .klondike: [155, 165, 210],
-        .freeCell: [90, 85, 80],
-        .spider: [190, 200, 180],
-        .pyramid: [30, 28, 26],
-        .triPeaks: [80, 74, 68],
+        .freeCell: [160, 125, 225],
+        .spider: [165, 205, 265],
+        .pyramid: [60, 65, 65],
+        .triPeaks: [60, 60, 50],
     ]
 
     static let all: [PuzzleDef] = build()

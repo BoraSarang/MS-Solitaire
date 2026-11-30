@@ -26,7 +26,7 @@ struct MSolitaireApp: App {
             exit(code)
         }
         if args.contains("--audit-collections") || args.contains("--audit-probe")
-            || args.contains("--audit-puzzles")
+            || args.contains("--audit-puzzles") || args.contains("--audit-goals")
             || args.contains("--solve-one") || args.contains("--print-deal")
             || args.contains("--scan") || args.contains("--layout-scan")
             || args.contains("--list-challenges") {

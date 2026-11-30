@@ -446,6 +446,27 @@ final class CoreTests: XCTestCase {
                     && game.performMove(from: PileID(.tableau, from),
                                         at: size - count,
                                         to: PileID(.tableau, to))
+            case .cellToFoundation(let cell, let foundation):
+                let pile = game.pile(PileID(.freeCell, cell))
+                ok = !pile.isEmpty
+                    && game.performMove(from: PileID(.freeCell, cell),
+                                        at: pile.count - 1,
+                                        to: PileID(.foundation, foundation))
+            case .cellToColumn(let cell, let column):
+                let pile = game.pile(PileID(.freeCell, cell))
+                ok = !pile.isEmpty
+                    && game.performMove(from: PileID(.freeCell, cell),
+                                        at: pile.count - 1,
+                                        to: PileID(.tableau, column))
+            case .columnToCell(let column, let cell):
+                let pile = game.pile(PileID(.tableau, column))
+                ok = !pile.isEmpty
+                    && game.performMove(from: PileID(.tableau, column),
+                                        at: pile.count - 1,
+                                        to: PileID(.freeCell, cell))
+            case .pyramidRemove, .peakToWaste, .stockDeal:
+                // 클론다이크 경로에는 나오지 않는다.
+                ok = false
             }
             if !ok {
                 failure = "step \(index + 1)/\(report.steps.count) \(step)"

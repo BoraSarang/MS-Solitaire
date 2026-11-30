@@ -137,6 +137,12 @@ enum CollectionAudit {
             } ?? 0
             return auditPuzzles(depthPenalty: penalty)
         }
+        if args.contains("--audit-goals") {
+            let penalty = args.firstIndex(of: "--depth-penalty").flatMap { i in
+                i + 1 < args.count ? Int(args[i + 1]) : nil
+            } ?? 0
+            return auditGoals(depthPenalty: penalty)
+        }
         if let index = args.firstIndex(of: "--audit-collections"), index + 1 < args.count {
             // 종류를 골라 감사한다. 예: --audit-collections pyramid,triPeaks
             let kinds = Set(args[index + 1].split(separator: ",")
@@ -149,7 +155,7 @@ enum CollectionAudit {
     // MARK: 퍼즐 재생 감사
 
     /// 퍼즐 시드가 실제 엔진에서 풀리는지 확인한다. 솔버가 찾은 이동을
-    /// `Klondike`에 그대로 재생해 승리·이동 수·par 달성 가능성을 본다.
+    /// 해당 게임 엔진에 그대로 재생해 승리·이동 수·par 달성 가능성을 본다.
     private static func auditPuzzles(depthPenalty: Int = 0) -> Int32 {
         setvbuf(stdout, nil, _IONBF, 0)
         let puzzles = PuzzleCatalog.all
@@ -160,12 +166,8 @@ enum CollectionAudit {
         for (index, puzzle) in puzzles.enumerated() {
             let label = String(format: "[%2d/%2d] %-22@", index + 1,
                                puzzles.count, puzzle.id as NSString)
-            guard puzzle.kind == .klondike else {
-                print("\(label) \(puzzle.kind.rawValue) — 솔버 경로 없음 (skip)")
-                continue
-            }
             let begin = Date()
-            let report = Solvability.solveWithSteps(kind: .klondike,
+            let report = Solvability.solveWithSteps(kind: puzzle.kind,
                                                     seed: puzzle.seed,
                                                     options: puzzle.options,
                                                     nodeLimit: 1_000_000,
@@ -178,21 +180,9 @@ enum CollectionAudit {
                 continue
             }
             replayable += 1
-            let game = GameFactory.make(kind: .klondike, seed: puzzle.seed,
+            let game = GameFactory.make(kind: puzzle.kind, seed: puzzle.seed,
                                         options: puzzle.options)
-            var error: String?
-            for (stepIndex, step) in report.steps.enumerated() {
-                if let reason = replay(step, on: game) {
-                    error = "step \(stepIndex + 1)/\(report.steps.count) \(step): \(reason)"
-                    break
-                }
-            }
-            if error == nil, game.status != .won {
-                error = "재생 후 상태 \(game.status) (moves \(game.moves))"
-            }
-            if error == nil, game.moves != report.steps.count {
-                error = "이동 수 불일치: engine \(game.moves) vs path \(report.steps.count)"
-            }
+            let error = replayPath(report.steps, on: game)
             let parOK = game.status == .won && game.moves <= puzzle.parMoves
             if let error {
                 failures += 1
@@ -215,6 +205,68 @@ enum CollectionAudit {
         return failures == 0 ? 0 : 1
     }
 
+    // MARK: 이동 목표 감사
+
+    /// 컬렉션 목표 중 `.moves`가 붙은 판만 솔버 경로를 실제 엔진에 재생해
+    /// 목표 이동 수가 승리 경로보다 낮지 않은지 확인한다.
+    private static func auditGoals(depthPenalty: Int = 0) -> Int32 {
+        setvbuf(stdout, nil, _IONBF, 0)
+        var entries: [(challenge: CollectionChallengeDef, limit: Int)] = []
+        for collection in CollectionCatalog.all {
+            for challenge in collection.challenges {
+                for goal in challenge.goals {
+                    if case .moves(let limit) = goal {
+                        entries.append((challenge, limit))
+                    }
+                }
+            }
+        }
+        print("GOAL AUDIT — \(entries.count) challenges with moves goal, "
+            + "depthPenalty \(depthPenalty)")
+        var failures = 0
+        var replayable = 0
+
+        for (index, entry) in entries.enumerated() {
+            let challenge = entry.challenge
+            let label = String(format: "[%2d/%2d] %-22@", index + 1,
+                               entries.count, challenge.id as NSString)
+            let begin = Date()
+            let report = Solvability.solveWithSteps(kind: challenge.kind,
+                                                    seed: challenge.seed,
+                                                    options: challenge.options,
+                                                    nodeLimit: 1_000_000,
+                                                    depthPenalty: depthPenalty)
+            let seconds = Date().timeIntervalSince(begin)
+            guard report.solved, !report.steps.isEmpty else {
+                failures += 1
+                print("\(label) FAIL solve \(report.solved) steps \(report.steps.count) "
+                    + "nodes \(report.nodes) \(String(format: "%.2fs", seconds))")
+                continue
+            }
+            replayable += 1
+            let game = GameFactory.make(kind: challenge.kind, seed: challenge.seed,
+                                        options: challenge.options)
+            if let error = replayPath(report.steps, on: game) {
+                failures += 1
+                print("\(label) FAIL \(error)")
+            } else {
+                let slack = entry.limit - game.moves
+                print("\(label) WIN moves \(game.moves) / goal \(entry.limit) "
+                    + "(\(slack >= 0 ? "+" : "")\(slack)) "
+                    + "nodes \(report.nodes) \(String(format: "%.2fs", seconds))")
+                print("\(label)      \(histogram(report.steps))")
+                if game.moves > entry.limit {
+                    print("\(label) WARN goal \(entry.limit) < 해답 \(game.moves)")
+                }
+            }
+            fflush(stdout)
+        }
+
+        print("")
+        print("RESULT — replay \(replayable)/\(entries.count), failures \(failures)")
+        return failures == 0 ? 0 : 1
+    }
+
     /// 경로의 수 종류별 개수. 파운데이션 이동 52회는 필수 최소치다.
     private static func histogram(_ steps: [SolverStep]) -> String {
         var counts: [String: Int] = [:]
@@ -227,12 +279,38 @@ enum CollectionAudit {
             case .wasteToColumn: key = "w→C"
             case .columnToFoundation: key = "C→F"
             case .columnToColumn: key = "C→C"
+            case .cellToFoundation: key = "cell→F"
+            case .cellToColumn: key = "cell→C"
+            case .columnToCell: key = "C→cell"
+            case .pyramidRemove: key = "pyramid"
+            case .peakToWaste: key = "peak→W"
+            case .stockDeal: key = "deal"
             }
             counts[key, default: 0] += 1
         }
-        return ["draw", "recycle", "w→F", "C→F", "w→C", "C→C"]
-            .map { "\($0) \(counts[$0] ?? 0)" }
-            .joined(separator: " · ")
+        let keys = ["draw", "recycle", "deal", "w→F", "C→F", "cell→F",
+                    "w→C", "C→C", "cell→C", "C→cell", "pyramid", "peak→W"]
+        let parts = keys.compactMap { key -> String? in
+            guard let count = counts[key], count > 0 else { return nil }
+            return "\(key) \(count)"
+        }
+        return parts.isEmpty ? "없음" : parts.joined(separator: " · ")
+    }
+
+    /// 경로 전체를 엔진에 재생하고 승리·이동 수 일치까지 확인한다.
+    private static func replayPath(_ steps: [SolverStep], on game: BaseGame) -> String? {
+        for (stepIndex, step) in steps.enumerated() {
+            if let reason = replay(step, on: game) {
+                return "step \(stepIndex + 1)/\(steps.count) \(step): \(reason)"
+            }
+        }
+        if game.status != .won {
+            return "재생 후 상태 \(game.status) (moves \(game.moves))"
+        }
+        if game.moves != steps.count {
+            return "이동 수 불일치: engine \(game.moves) vs path \(steps.count)"
+        }
+        return nil
     }
 
     /// 솔버의 한 수를 실제 엔진에 적용한다. 실패하면 사유를 돌려준다.
@@ -242,14 +320,16 @@ enum CollectionAudit {
         switch step.kind {
         case .draw:
             guard !game.pile(stock).isEmpty else { return "빈 스톡에서 드로우" }
+            let before = game.moves
             game.drawFromStock()
-            return nil
+            return game.moves == before + 1 ? nil : "드로우 거부"
         case .recycle:
             guard game.pile(stock).isEmpty, !game.pile(waste).isEmpty else {
                 return "재순환 조건 불일치"
             }
+            let before = game.moves
             game.drawFromStock()
-            return nil
+            return game.moves == before + 1 ? nil : "재순환 거부"
         case .wasteToFoundation(let foundation):
             let index = game.pile(waste).count - 1
             guard index >= 0 else { return "빈 웨이스트" }
@@ -275,6 +355,59 @@ enum CollectionAudit {
             return game.performMove(from: PileID(.tableau, from), at: index,
                                     to: PileID(.tableau, to))
                 ? nil : "performMove 거부"
+        case .cellToFoundation(let cell, let foundation):
+            let id = PileID(.freeCell, cell)
+            let index = game.pile(id).count - 1
+            guard index >= 0 else { return "빈 셀" }
+            return game.performMove(from: id, at: index,
+                                    to: PileID(.foundation, foundation))
+                ? nil : "performMove 거부"
+        case .cellToColumn(let cell, let column):
+            let id = PileID(.freeCell, cell)
+            let index = game.pile(id).count - 1
+            guard index >= 0 else { return "빈 셀" }
+            return game.performMove(from: id, at: index,
+                                    to: PileID(.tableau, column))
+                ? nil : "performMove 거부"
+        case .columnToCell(let column, let cell):
+            let id = PileID(.tableau, column)
+            let index = game.pile(id).count - 1
+            guard index >= 0 else { return "빈 열" }
+            return game.performMove(from: id, at: index,
+                                    to: PileID(.freeCell, cell))
+                ? nil : "performMove 거부"
+        case .pyramidRemove(let slots, let stockTop, let wasteTop):
+            guard let pyramid = game as? Pyramid else { return "피라미드 게임 아님" }
+            let slotIDs = slots.map { PileID(.pyramid, $0) }
+            let ok: Bool
+            switch (slotIDs.count, stockTop, wasteTop) {
+            case (2, false, false):
+                ok = pyramid.removePair(slotIDs[0], slotIDs[1])
+            case (1, true, false):
+                ok = pyramid.removePair(slotIDs[0], stock)
+            case (1, false, true):
+                ok = pyramid.removePair(slotIDs[0], waste)
+            case (0, true, true):
+                ok = pyramid.removePair(stock, waste)
+            case (1, false, false):
+                ok = pyramid.removePair(slotIDs[0], nil)
+            case (0, true, false):
+                ok = pyramid.removePair(stock, nil)
+            case (0, false, true):
+                ok = pyramid.removePair(waste, nil)
+            default:
+                return "피라미드 수 조합 오류 slots \(slots) "
+                    + "stock \(stockTop) waste \(wasteTop)"
+            }
+            return ok ? nil : "removePair 거부"
+        case .peakToWaste(let slot):
+            guard let triPeaks = game as? TriPeaks else { return "트라이픽스 게임 아님" }
+            return triPeaks.play(slot: slot) ? nil : "play 거부"
+        case .stockDeal:
+            guard let spider = game as? Spider else { return "스파이더 게임 아님" }
+            let before = spider.pile(stock).count
+            spider.drawFromStock()
+            return spider.pile(stock).count == before - 10 ? nil : "스톡 딜 거부"
         }
     }
 

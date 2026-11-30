@@ -99,12 +99,14 @@ enum GoalTuning {
         case .klondike:
             score = min(700, 450 + level * 80 + variation * 20)
             time = max(180, 420 - level * 50 - variation * 10)
-            moves = max(85, 130 - level * 15 - variation * 5)
+            // 감사 실측 경로 143수(+15% → 165수)를 tier 0 전 변형이 넘도록 잡는다.
+            moves = max(85, 175 - level * 15 - variation * 5)
         case .freeCell:
             // 프리셀은 카드 52장을 모두 올리면 정확히 520점이 상한이다.
             score = min(500, 380 + level * 40 + variation * 10)
             time = max(180, 420 - level * 50 - variation * 10)
-            moves = max(60, 100 - level * 12 - variation * 4)
+            // 감사 실측 경로 111수(+15% → 130수)를 tier 0 전 변형이 넘도록 잡는다.
+            moves = max(60, 145 - level * 12 - variation * 4)
         case .spider:
             score = min(1_100, 800 + level * 80 + variation * 20)
             time = max(300, 600 - level * 60 - variation * 10)
