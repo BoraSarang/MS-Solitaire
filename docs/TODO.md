@@ -2,8 +2,8 @@
 > 정리 기준 2026-11-04. 남은 일은 여기 한 곳에만 모은다.
 
 ## ⓪ 다음 세션 시작점
-- **상태**: **v0.7.14 준비 완료** — T-046 4게임 par 실측 + 이동 목표 감사
-  (퍼즐 감사 15/15 · 목표 감사 6/6 · par 재보정)
+- **상태**: **v0.7.14 머지·패키징 완료** (PR #32 · 설치본 0.7.14(27) · 설치본 `--selftest` 822/822)
+  — T-046 4게임 par 실측 + 이동 목표 감사 (퍼즐 감사 15/15 · 목표 감사 6/6)
 - **기준**: main 체크아웃 `/Users/lee/Documents/Apps/MS-Solitaire` (`origin/main`과 동일) · 설정 `~/Library/Application Support/MS-Solitaire/`
 - **검증 명령**: `./build.sh test` (규칙 31 + 자체 검사 822) · `./build.sh shots` · `./build.sh bench`
 - **바로 할 일**: 실제 창에서 4♦ 상단 핍 확인(사용자 판정)
