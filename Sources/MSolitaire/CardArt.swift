@@ -349,7 +349,11 @@ func drawCardBack(_ ctx: inout GraphicsContext, rect: CGRect, style: String, the
         let emblem = SuitArt.diamondPath()
             .applying(CGAffineTransform(translationX: cx, y: cy).scaledBy(x: 38, y: 38))
         ctx.fill(emblem, with: .color(theme.deep))
-        ctx.stroke(emblem, with: .color(theme.hilite), lineWidth: 1)
+        // 1pt 테두리는 ctx.stroke 대신 획 모양을 그대로 채운다. 실제 창에서
+        // 이 획만 뒤에 그린 앞면 카드 위로 다시 나타나, 카드 한가운데에 붉은
+        // 마름모 테두리가 남는 결함이 있었다. 채움은 그리기 순서를 지킨다.
+        let ring = emblem.strokedPath(StrokeStyle(lineWidth: 1))
+        ctx.fill(ring, with: .color(theme.hilite))
     }
 }
 
