@@ -338,22 +338,26 @@ func drawCardBack(_ ctx: inout GraphicsContext, rect: CGRect, style: String, the
 
     switch style {
     case "rays", "waves":
-        let r = CGRect(x: cx - 16, y: cy - 16, width: 32, height: 32)
-        ctx.fill(Path(ellipseIn: r), with: .color(theme.deep))
-        ctx.stroke(Path(ellipseIn: r), with: .color(theme.hilite), lineWidth: 1)
+        // 1pt 테두리 대신 두 겹 채움으로 경계를 만든다. 얇은 획 경로는
+        // 실제 창의 타일 캐시에서 앞면 카드 위로 늦게 합성되어, 카드
+        // 한가운데에 테두리만 남는 결함이 있었다. 채움은 순서를 지킨다.
+        let outer = CGRect(x: cx - 16, y: cy - 16, width: 32, height: 32)
+        let core = CGRect(x: cx - 15, y: cy - 15, width: 30, height: 30)
+        ctx.fill(Path(ellipseIn: outer), with: .color(theme.hilite))
+        ctx.fill(Path(ellipseIn: core), with: .color(theme.deep))
     case "stars":
         drawBackStar(&ctx, cx: cx, cy: cy, size: 17, color: theme.hilite)
         drawBackStar(&ctx, cx: cx, cy: cy, size: 9, color: theme.deep)
     default:
         // 가운데 문양도 마름모. 예전 4점 곡선은 원으로 보였다.
+        // 테두리는 획이 아니라 바깥 채움(밝은 색) + 안쪽 채움(어두운 색)으로
+        // 만든다. 1pt 획은 앞면으로 뒤집힌 카드 위에 다시 나타났다.
         let emblem = SuitArt.diamondPath()
             .applying(CGAffineTransform(translationX: cx, y: cy).scaledBy(x: 38, y: 38))
-        ctx.fill(emblem, with: .color(theme.deep))
-        // 1pt 테두리는 ctx.stroke 대신 획 모양을 그대로 채운다. 실제 창에서
-        // 이 획만 뒤에 그린 앞면 카드 위로 다시 나타나, 카드 한가운데에 붉은
-        // 마름모 테두리가 남는 결함이 있었다. 채움은 그리기 순서를 지킨다.
-        let ring = emblem.strokedPath(StrokeStyle(lineWidth: 1))
-        ctx.fill(ring, with: .color(theme.hilite))
+        let core = SuitArt.diamondPath()
+            .applying(CGAffineTransform(translationX: cx, y: cy).scaledBy(x: 35, y: 35))
+        ctx.fill(emblem, with: .color(theme.hilite))
+        ctx.fill(core, with: .color(theme.deep))
     }
 }
 
