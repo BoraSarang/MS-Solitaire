@@ -278,14 +278,18 @@ final class CoreTests: XCTestCase {
     func testPyramidThreePasses() {
         let game = Pyramid(seed: 5, options: .standard)
         clear(game)
+        // 피라미드가 비면 즉시 승리하므로, 짝이 되지 않는 카드를 남겨 둔다.
+        put(game, .pyramid, 21, [card(.two, .clubs)])
         put(game, .waste, 0, [card(.five, .hearts)])
         game.drawFromStock()
         XCTAssertEqual(game.passes, 1)
         clear(game)
+        put(game, .pyramid, 21, [card(.two, .clubs)])
         put(game, .waste, 0, [card(.five, .hearts)])
         game.drawFromStock()
         XCTAssertEqual(game.passes, 2)
         clear(game)
+        put(game, .pyramid, 21, [card(.two, .clubs)])
         put(game, .waste, 0, [card(.five, .hearts)])
         game.drawFromStock()
         XCTAssertEqual(game.passes, 2)
@@ -375,6 +379,53 @@ final class CoreTests: XCTestCase {
         put(lost, .waste, 0, [card(.five, .diamonds)])
         lost.updateStatus()
         XCTAssertEqual(lost.status, .lost)
+    }
+
+    // MARK: 힌트
+
+    func testKlondikeHintSkipsImmediateReverse() {
+        let game = Klondike(seed: 7, options: .standard)
+        clear(game)
+        let from = PileID(.tableau, 0)
+        let to = PileID(.tableau, 1)
+        put(game, .tableau, 0, [card(.eight, .spades), card(.seven, .hearts)])
+        put(game, .tableau, 1, [card(.eight, .clubs)])
+
+        XCTAssertEqual(game.hint(), Hint(action: .move, from: from, to: to, cardIndex: 1))
+        XCTAssertTrue(game.performMove(from: from, at: 1, to: to))
+        // 되돌리는 수밖에 없으면 힌트를 주지 않는다.
+        XCTAssertEqual(game.hint(), Hint(action: .none))
+    }
+
+    func testKlondikeHintSkipsFutileColumnMove() {
+        let game = Klondike(seed: 7, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.seven, .hearts)])
+
+        // 열 전체를 빈 열로 옮기는 것은 자리만 바꾸는 무진전 수다.
+        XCTAssertEqual(game.hint(), Hint(action: .none))
+    }
+
+    func testPyramidHintSkipsLosingPair() {
+        let game = Pyramid(seed: 5, options: .standard)
+        clear(game)
+        put(game, .pyramid, 21, [card(.six, .hearts)])
+        put(game, .pyramid, 22, [card(.seven, .spades)])
+        put(game, .pyramid, 23, [card(.two, .clubs)])
+
+        // 6+7을 지우면 2만 남아 확정 패배다. 스톡도 없으니 조언할 수가 없다.
+        XCTAssertEqual(game.hint(), Hint(action: .none))
+    }
+
+    func testTriPeaksHintSkipsLosingPlay() {
+        let game = TriPeaks(seed: 11, options: .standard)
+        clear(game)
+        put(game, .peak, 18, [card(.six, .spades)])
+        put(game, .peak, 19, [card(.nine, .hearts)])
+        put(game, .waste, 0, [card(.five, .diamonds)])
+
+        // 6을 걷으면 9만 남아 확정 패배다. 스톡도 없으니 조언할 수가 없다.
+        XCTAssertEqual(game.hint(), Hint(action: .none))
     }
 
     // MARK: 스냅숏·공장

@@ -93,6 +93,7 @@ public final class TriPeaks: BaseGame {
 
     public override func drawFromStock() {
         guard status == .playing, !isEmpty(stockID) else { return }
+        lastMove = nil
         let stock = pile(stockID)
         var card = stock[stock.count - 1]
         card.isFaceUp = true
@@ -120,6 +121,7 @@ public final class TriPeaks: BaseGame {
     @discardableResult
     public func play(slot index: Int) -> Bool {
         guard status == .playing, canPlay(slot: index) else { return false }
+        lastMove = nil
         let id = PileID(.peak, index)
         let wasTip = Self.row(of: index) == 0
         let clearedTips = (0..<3).filter { isEmpty(PileID(.peak, $0)) }.count
@@ -163,14 +165,43 @@ public final class TriPeaks: BaseGame {
 
     public override func hint() -> Hint? {
         let plays = availableSlots().filter { canPlay(slot: $0) }
-        if !plays.isEmpty {
-            // 더 많은 카드를 드러내는 수를 먼저 고른다.
-            let best = plays.max { a, b in
-                revealCount(a) < revealCount(b)
-            } ?? plays[0]
-            return Hint(action: .move, from: PileID(.peak, best),
-                        to: PileID(.peak, best), cardIndex: 0)
+        guard !plays.isEmpty else {
+            if !isEmpty(stockID) {
+                return Hint(action: .stock, from: stockID)
+            }
+            return Hint(action: .none)
         }
+
+        // 1수 앞을 내다본다: 이 수를 둔 뒤 확정 패배면 후보에서 뺀다.
+        let saved = snapshot()
+        let savedLast = lastMove
+        var candidates: [HintCandidate] = []
+
+        for index in plays {
+            let reveals = revealCount(index)
+            _ = play(slot: index)
+            let outcome = status
+            let nextHasPlay = hasAnyPlay()
+            let nextStreak = streak
+            restore(saved)
+            lastMove = savedLast
+
+            if outcome == .lost { continue }
+            var score = reveals * 100
+            if outcome == .won {
+                score += 100_000
+            } else {
+                score += nextHasPlay ? 1_000 : 100
+                score += nextStreak * 10
+            }
+            candidates.append(HintCandidate(
+                hint: Hint(action: .move, from: PileID(.peak, index),
+                           to: PileID(.peak, index), cardIndex: 0),
+                score: score, cardID: nil))
+        }
+
+        if let best = bestCandidate(candidates) { return best.hint }
+        // 모든 수가 패배로 이어진다면 스톡밖에 답이 없다.
         if !isEmpty(stockID) {
             return Hint(action: .stock, from: stockID)
         }

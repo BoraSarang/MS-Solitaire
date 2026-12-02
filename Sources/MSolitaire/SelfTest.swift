@@ -536,6 +536,7 @@ enum SelfTest {
         checkTriPeaks()
         checkMotion()
         checkUndo()
+        checkLossUndo()
         checkSaveRestore()
         checkConfirmFlow()
         checkDifficultySwitch()
@@ -1102,6 +1103,44 @@ enum SelfTest {
         controller.undo()
         expect(controller.game.pile(stock).count == before, "실행 취소 후 원상 복구")
         expect(!controller.canUndo, "더 취소할 것이 없음")
+    }
+
+    private static func checkLossUndo() {
+        let controller = GameController()
+        controller.newGame(kind: .pyramid)
+        clear(controller.game)
+        let a = PileID(.pyramid, 21)
+        let b = PileID(.pyramid, 22)
+        put(controller.game, .pyramid, 21, [card(.six, .hearts)])
+        put(controller.game, .pyramid, 22, [card(.seven, .spades)])
+        put(controller.game, .pyramid, 23, [card(.two, .clubs)])
+        controller.bump()
+
+        let before = controller.stats.stat(.pyramid)
+        controller.tap(pile: a, index: 0)
+        controller.tap(pile: b, index: 0)
+        expect(controller.game.status == .lost, "피라미드 패배 판정")
+        expect(controller.showLost, "패배 패널 표시")
+        expect(controller.stats.stat(.pyramid).played == before.played,
+               "패배는 패널을 닫을 때까지 기록하지 않음")
+        expect(controller.canUndo, "패배 직후 실행 취소 가능")
+
+        controller.undo()
+        expect(controller.game.status == .playing, "실행 취소로 판 복귀")
+        expect(!controller.showLost, "실행 취소 시 패배 패널 닫힘")
+        expect(controller.game.pile(a).count == 1 && controller.game.pile(b).count == 1,
+               "실행 취소로 카드 복원")
+        expect(controller.stats.stat(.pyramid).played == before.played,
+               "되돌린 패배는 전적에 남지 않음")
+
+        controller.tap(pile: a, index: 0)
+        controller.tap(pile: b, index: 0)
+        expect(controller.game.status == .lost, "다시 패배 판정")
+        controller.closeResultPanel()
+        expect(controller.stats.stat(.pyramid).played == before.played + 1,
+               "패널을 닫으면 패배 기록")
+        expect(!controller.showLost, "패배 패널 닫힘")
+        expect(!controller.canUndo, "확정된 패배는 실행 취소 불가")
     }
 
     private static func checkSaveRestore() {
@@ -1990,6 +2029,8 @@ enum SelfTest {
         clear(controller.game)
         put(controller.game, .tableau, 0, [card(.king, .spades)])
         put(controller.game, .tableau, 1, [card(.queen, .hearts)])
+        // 스톡이 비면 이 배치는 데드엔드라 패배로 판정된다. 시간 검사만 보려고 한 장 둔다.
+        put(controller.game, .stock, 0, [card(.two, .diamonds)])
         controller.bump()
         controller.tap(pile: PileID(.tableau, 1), index: 0)
         controller.tap(pile: PileID(.tableau, 0), index: 0)
@@ -2038,6 +2079,8 @@ enum SelfTest {
         clear(controller.game)
         put(controller.game, .tableau, 0, [card(.king, .spades)])
         put(controller.game, .tableau, 1, [card(.queen, .hearts)])
+        // 스톡이 비면 이 배치는 데드엔드라 패배로 판정된다. 진행 검사만 보려고 한 장 둔다.
+        put(controller.game, .stock, 0, [card(.two, .diamonds)])
         controller.bump()
         controller.tap(pile: PileID(.tableau, 1), index: 0)
         controller.tap(pile: PileID(.tableau, 0), index: 0)

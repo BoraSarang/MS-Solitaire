@@ -83,6 +83,7 @@ public final class Pyramid: BaseGame {
 
     public override func drawFromStock() {
         guard status == .playing else { return }
+        lastMove = nil
         if !isEmpty(stockID) {
             let stock = pile(stockID)
             var card = stock[stock.count - 1]
@@ -108,6 +109,7 @@ public final class Pyramid: BaseGame {
         passes += 1
         moves += 1
         started = true
+        updateStatus()
     }
 
     // MARK: 짝 제거
@@ -122,6 +124,7 @@ public final class Pyramid: BaseGame {
     @discardableResult
     public func removePair(_ a: PileID, _ b: PileID?) -> Bool {
         guard status == .playing else { return false }
+        lastMove = nil
         var removedRows: Set<Int> = []
         if let b {
             guard canPair(a, b) else { return false }
@@ -178,26 +181,53 @@ public final class Pyramid: BaseGame {
 
     public override func hint() -> Hint? {
         let cards = availableCards()
-        // 1) King
-        if let king = cards.first(where: { $0.1.rank == .king }) {
-            return Hint(action: .move, from: king.0, to: king.0, cardIndex: 0)
+        guard !cards.isEmpty else {
+            if !isEmpty(stockID) || (!isEmpty(wasteID) && passes < 2) {
+                return Hint(action: .stock, from: stockID)
+            }
+            return Hint(action: .none)
         }
-        // 2) 합 13 짝 (스톡·웨이스트를 쓰지 않는 피라미드끼리 우선)
+
+        // 1수 앞을 내다본다: 짝을 지운 뒤 확정 패배면 후보에서 뺀다.
+        let saved = snapshot()
+        var candidates: [HintCandidate] = []
+
+        func consider(_ a: PileID, _ b: PileID?) {
+            let before = availableCards().filter { $0.0.kind == .pyramid }.count
+            let removed = [a, b].compactMap { $0 }
+            let removedPyramid = removed.filter { $0.kind == .pyramid }.count
+            let usesSide = removed.contains { $0.kind == .waste || $0.kind == .stock }
+
+            _ = removePair(a, b)
+            let outcome = status
+            let after = availableCards().filter { $0.0.kind == .pyramid }.count
+            restore(saved)
+
+            if outcome == .lost { return }
+            // 새로 드러난 피라미드 카드를 가장 높게, 그다음 제거한 카드 수를 본다.
+            let revealed = max(0, after - (before - removedPyramid))
+            var score = revealed * 100 + removedPyramid * 10
+            if usesSide { score -= 5 }
+            if outcome == .won { score += 100_000 }
+            candidates.append(HintCandidate(
+                hint: Hint(action: .move, from: a, to: b ?? a, cardIndex: 0),
+                score: score, cardID: nil))
+        }
+
+        // King 단독
+        for (id, card) in cards where card.rank == .king {
+            consider(id, nil)
+        }
+        // 합 13 짝
         for i in cards.indices {
-            for j in (i + 1)..<cards.count where cards[i].1.rank.value13 + cards[j].1.rank.value13 == 13 {
-                let usesSide = cards[i].0.kind == .waste || cards[i].0.kind == .stock
-                    || cards[j].0.kind == .waste || cards[j].0.kind == .stock
-                if !usesSide {
-                    return Hint(action: .move, from: cards[i].0, to: cards[j].0, cardIndex: 0)
-                }
+            for j in (i + 1)..<cards.count
+            where cards[i].1.rank.value13 + cards[j].1.rank.value13 == 13 {
+                consider(cards[i].0, cards[j].0)
             }
         }
-        for i in cards.indices {
-            for j in (i + 1)..<cards.count where cards[i].1.rank.value13 + cards[j].1.rank.value13 == 13 {
-                return Hint(action: .move, from: cards[i].0, to: cards[j].0, cardIndex: 0)
-            }
-        }
-        // 3) 스톡
+
+        if let best = bestCandidate(candidates) { return best.hint }
+        // 모든 짝이 패배로 이어진다면 스톡·재순환밖에 답이 없다.
         if !isEmpty(stockID) || (!isEmpty(wasteID) && passes < 2) {
             return Hint(action: .stock, from: stockID)
         }

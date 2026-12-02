@@ -42,6 +42,7 @@ public final class Spider: BaseGame {
 
     public override func drawFromStock() {
         guard status == .playing, canDealStock else { return }
+        lastMove = nil
         let stock = pile(stockID)
         var drawn = Array(stock.suffix(10))
         for i in drawn.indices { drawn[i].isFaceUp = true }
@@ -53,6 +54,7 @@ public final class Spider: BaseGame {
         }
         registerMove(score: -1)
         checkSets()
+        refreshStatus()
     }
 
     // MARK: 선택·이동
@@ -88,11 +90,13 @@ public final class Spider: BaseGame {
         guard status == .playing,
               let run = movableRun(from: from, at: index),
               canDrop(run, from: from, to: to) else { return false }
+        recordMove(from: from, at: index, count: run.count, to: to)
         let removed = removeCards(from, startingAt: index, count: run.count)
         addCards(removed, to: to)
         if from.kind == .tableau, topCard(from)?.isFaceUp == false { flipTop(from) }
         registerMove(score: -1)
         checkSets()
+        refreshStatus()
         return true
     }
 
@@ -143,48 +147,57 @@ public final class Spider: BaseGame {
     // MARK: 힌트
 
     public override func hint() -> Hint? {
-        // 1) 세트 완성 직전
+        var candidates: [HintCandidate] = []
+
         for t in tableauIDs {
             let cards = pile(t)
             for i in cards.indices where cards[i].isFaceUp {
                 guard let run = movableRun(from: t, at: i) else { continue }
-                for dest in tableauIDs where dest != t {
-                    guard let top = topCard(dest),
-                          top.rank.rawValue == cards[i].rank.rawValue + 1,
-                          top.suit == cards[i].suit,
-                          canDrop(run, from: t, to: dest) else { continue }
-                    return Hint(action: .move, from: t, to: dest, cardIndex: i)
+                for dest in tableauIDs where dest != t && canDrop(run, from: t, to: dest) {
+                    // 열 전체를 빈 열로: 빈 열만 자리를 바꾸는 무진전 수.
+                    if i == 0 && isEmpty(dest) { continue }
+                    var score = 0
+                    let sameSuit = topCard(dest)?.suit == cards[i].suit
+                    if sameSuit {
+                        // 같은 무늬 K→A 런에 이어 붙이는 수가 가장 좋다.
+                        score += 800 + min(run.count, 13) * 10
+                    } else if !isEmpty(dest) {
+                        score += 200
+                    }
+                    if i > 0 && !cards[i - 1].isFaceUp { score += 400 }
+                    if isEmpty(dest) { score += 100 }
+                    candidates.append(HintCandidate(
+                        hint: Hint(action: .move, from: t, to: dest, cardIndex: i),
+                        score: score, cardID: cards[i].id))
                 }
                 if i == cards.count - 1 { break }
             }
         }
-        // 2) 같은 무늬 이어 붙이기
-        for t in tableauIDs {
-            let cards = pile(t)
-            for i in cards.indices where cards[i].isFaceUp {
-                guard let run = movableRun(from: t, at: i) else { continue }
-                for dest in tableauIDs where dest != t {
-                    guard let top = topCard(dest),
-                          top.rank.rawValue == cards[i].rank.rawValue + 1,
-                          top.suit == cards[i].suit,
-                          canDrop(run, from: t, to: dest) else { continue }
-                    return Hint(action: .move, from: t, to: dest, cardIndex: i)
-                }
-                if i == cards.count - 1 { break }
-            }
-        }
-        // 3) 빈 열로
-        for t in tableauIDs where !isEmpty(t) {
-            let cards = pile(t)
-            if let i = cards.indices.last, cards[i].isFaceUp,
-               let dest = tableauIDs.first(where: { $0 != t && isEmpty($0) }) {
-                return Hint(action: .move, from: t, to: dest, cardIndex: i)
-            }
-        }
-        // 4) 스톡
-        if canDealStock {
-            return Hint(action: .stock, from: stockID)
-        }
+
+        if let best = bestCandidate(candidates) { return best.hint }
+        if canDealStock { return Hint(action: .stock, from: stockID) }
         return Hint(action: .none)
+    }
+
+    /// 스톡을 더 딜할 수 없고, 빈 열끼리 자리만 바꾸는 수밖에 없으면 교착.
+    private func hasAnyMove() -> Bool {
+        if canDealStock { return true }
+        for t in tableauIDs {
+            let cards = pile(t)
+            for i in cards.indices where cards[i].isFaceUp {
+                guard let run = movableRun(from: t, at: i) else { continue }
+                for dest in tableauIDs where dest != t && canDrop(run, from: t, to: dest) {
+                    if i == 0 && isEmpty(dest) { continue }
+                    return true
+                }
+                if i == cards.count - 1 { break }
+            }
+        }
+        return false
+    }
+
+    public override func refreshStatus() {
+        guard status == .playing else { return }
+        if !hasAnyMove() { status = .lost }
     }
 }
