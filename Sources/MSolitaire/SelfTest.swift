@@ -44,6 +44,15 @@ enum SelfTest {
         controller.settings.language = .ko
         var index = 1
 
+        // 보드는 벡터 뒷면을 그리지 않는다. `ImageRenderer` 표본에서도 실제
+        // 비트맵 뒷면이 보이도록 미리 구워 둔다(없으면 단색 폴백이 찍힌다).
+        for key in backKeys {
+            if let theme = backThemes[key] {
+                _ = CardBackImage.image(style: key, theme: theme, size: Metrics.cardSize,
+                                        displayScale: 2)
+            }
+        }
+
         func emit<V: View>(_ name: String, _ view: V) {
             let file = String(format: "%02d-%@.png", index, name)
             write(view: view, to: dir.appendingPathComponent(file))
@@ -564,6 +573,7 @@ enum SelfTest {
         checkRestart()
         checkClock()
         checkCardArt()
+        checkCardBackBitmap()
         checkRender()
 
         print("")
@@ -3064,6 +3074,78 @@ enum SelfTest {
                 }
             }
             expect(stray == 0, "4♦ \(device)x 핍 아래-안쪽 잉크 없음", "잉여 픽셀 \(stray)개")
+        }
+    }
+
+    /// 뒷면을 미리 구운 비트맵으로 그리는 경로를 확인한다.
+    ///
+    /// 실제 창에서 Canvas 벡터 뒷면의 타일 캐시가 앞면 카드 위로 늦게 합성되어
+    /// 검은 마름모가 반복해서 나타났다. 이제 보드는 이미지 한 장만 그리고,
+    /// 이미지는 테마·픽셀 크기별로 한 번만 굽는다.
+    private static func checkCardBackBitmap() {
+        let size = Metrics.cardSize
+        for key in backKeys {
+            guard let theme = backThemes[key] else {
+                expect(false, "뒷면 테마 \(key)")
+                continue
+            }
+            guard let image = CardBackImage.image(style: key, theme: theme, size: size,
+                                                  displayScale: 2) else {
+                expect(false, "\(key) 뒷면 비트맵")
+                continue
+            }
+            expect(image.width == Int(size.width * 2) && image.height == Int(size.height * 2),
+                   "\(key) 뒷면 비트맵 2x 크기", "\(image.width)x\(image.height)")
+            let again = CardBackImage.image(style: key, theme: theme, size: size,
+                                            displayScale: 2)
+            expect(again === image, "\(key) 뒷면 비트맵 캐시 재사용")
+            if let px = grayPixels(image) {
+                let center = px.data[(px.h / 2) * px.w + px.w / 2]
+                let corner = px.data[0]
+                expect(center < 200, "\(key) 뒷면 가운데 채움", "밝기 \(center)")
+                expect(corner > 240, "\(key) 뒷면 모서리 투명", "밝기 \(corner)")
+            }
+        }
+
+        // 화면 배율이 다르면 다른 크기로 굽는다(2x 이미지를 3x에 늘려 쓰지 않는다).
+        if let theme = backThemes["lattice"] {
+            let two = CardBackImage.image(style: "lattice", theme: theme, size: size,
+                                          displayScale: 2)
+            let three = CardBackImage.image(style: "lattice", theme: theme, size: size,
+                                            displayScale: 3)
+            expect(two !== three, "화면 배율별 뒷면 비트맵 분리")
+            expect(three?.width == Int(size.width * 3), "3x 뒷면 비트맵 크기",
+                   "\(three?.width ?? 0)x\(three?.height ?? 0)")
+        }
+
+        // 실제 그리기 경로(`drawCardBack(image:)`)로 카드 크기에 그려 본다.
+        if let theme = backThemes["lattice"],
+           let image = CardBackImage.image(style: "lattice", theme: theme, size: size,
+                                           displayScale: 2) {
+            let renderer = ImageRenderer(content: BackBitmapProbe(image: image))
+            renderer.scale = 2
+            if let rendered = renderer.cgImage, let px = grayPixels(rendered) {
+                let center = px.data[(px.h / 2) * px.w + px.w / 2]
+                let corner = px.data[0]
+                expect(center < 200, "뒷면 비트맵 그리기 가운데 채움", "밝기 \(center)")
+                expect(corner > 240, "뒷면 비트맵 그리기 모서리 투명", "밝기 \(corner)")
+            } else {
+                expect(false, "뒷면 비트맵 그리기 렌더")
+            }
+        }
+    }
+
+    /// `drawCardBack(image:)` 경로만 그리는 표본.
+    struct BackBitmapProbe: View {
+        let image: CGImage
+
+        var body: some View {
+            Canvas { context, size in
+                var ctx = context
+                drawCardBack(&ctx, rect: CGRect(origin: .zero, size: size),
+                             style: "lattice", theme: backThemes["lattice"]!, image: image)
+            }
+            .frame(width: Metrics.cardW, height: Metrics.cardH)
         }
     }
 
