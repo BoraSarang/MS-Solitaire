@@ -64,6 +64,31 @@ public struct Hint: Equatable, Sendable {
     }
 }
 
+/// 힌트가 직전 수의 즉시 역이동을 피할 수 있도록 남기는 최근 이동 기록.
+/// 저장 스냅숏에는 넣지 않는다(저장 포맷 불변).
+public struct MoveRecord: Equatable, Sendable {
+    public var from: PileID
+    public var to: PileID
+    public var cardIndex: Int
+    public var count: Int
+    public var cardID: Int
+
+    public init(from: PileID, to: PileID, cardIndex: Int, count: Int, cardID: Int) {
+        self.from = from
+        self.to = to
+        self.cardIndex = cardIndex
+        self.count = count
+        self.cardID = cardID
+    }
+}
+
+/// 힌트 후보 한 건. 점수가 같으면 먼저 담긴 후보를 쓴다(결정적).
+struct HintCandidate {
+    var hint: Hint
+    var score: Int
+    var cardID: Int?
+}
+
 public struct GameSnapshot: Codable, Sendable {
     public var kind: GameKind
     public var piles: [Pile]
@@ -129,6 +154,10 @@ open class BaseGame: SolitaireGame {
     public var options: GameOptions
     public var seed: UInt64
     public var started: Bool = false
+
+    /// 직전에 성공한 이동. 힌트가 즉시 역이동(A→B→A)을 피하는 데 쓴다.
+    /// 저장 스냅숏에는 넣지 않으며 `restore`·스톡 사용에서 지운다.
+    public var lastMove: MoveRecord?
 
     public init(kind: GameKind, piles: [Pile], options: GameOptions, seed: UInt64) {
         self.kind = kind
@@ -238,6 +267,44 @@ open class BaseGame: SolitaireGame {
         options = snapshot.options
         seed = snapshot.seed
         started = snapshot.started
+        lastMove = nil
+    }
+
+    // MARK: 이동 기록·힌트 후보
+
+    /// 이동을 적용하기 전에 부른다. 옮기는 첫 카드의 id를 남겨 역이동 판별에 쓴다.
+    public func recordMove(from: PileID, at index: Int, count: Int = 1, to: PileID) {
+        let cards = pile(from)
+        guard cards.indices.contains(index) else {
+            lastMove = nil
+            return
+        }
+        lastMove = MoveRecord(from: from, to: to, cardIndex: index,
+                              count: count, cardID: cards[index].id)
+    }
+
+    /// 같은 카드를 방금 온 자리로 곧바로 되돌리는 수인지.
+    public func isImmediateReverse(from: PileID, to: PileID, cardID: Int? = nil) -> Bool {
+        guard let last = lastMove, from == last.to, to == last.from else { return false }
+        guard let cardID else { return true }
+        return cardID == last.cardID
+    }
+
+    /// 역이동을 걸러 내고 가장 높은 점수의 후보를 고른다.
+    func bestCandidate(_ candidates: [HintCandidate]) -> HintCandidate? {
+        var best: HintCandidate?
+        for candidate in candidates {
+            if let from = candidate.hint.from, let to = candidate.hint.to,
+               isImmediateReverse(from: from, to: to, cardID: candidate.cardID) {
+                continue
+            }
+            if let current = best {
+                if candidate.score > current.score { best = candidate }
+            } else {
+                best = candidate
+            }
+        }
+        return best
     }
 
     // MARK: 공통 판정

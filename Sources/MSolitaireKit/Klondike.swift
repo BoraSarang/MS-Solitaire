@@ -44,6 +44,7 @@ public final class Klondike: BaseGame {
 
     public override func drawFromStock() {
         guard status == .playing else { return }
+        lastMove = nil
         let stock = pile(stockID)
         if stock.isEmpty {
             let waste = pile(wasteID)
@@ -59,6 +60,7 @@ public final class Klondike: BaseGame {
             score -= (drawCount == 3) ? 20 : 0
             moves += 1
             started = true
+            refreshStatus()
             return
         }
         let take = min(drawCount, stock.count)
@@ -70,6 +72,7 @@ public final class Klondike: BaseGame {
         addCards(drawn, to: wasteID)
         moves += 1
         started = true
+        refreshStatus()
     }
 
     // MARK: 선택·이동
@@ -117,6 +120,7 @@ public final class Klondike: BaseGame {
         guard status == .playing,
               let run = movableRun(from: from, at: index),
               canDrop(run, from: from, to: to) else { return false }
+        recordMove(from: from, at: index, count: run.count, to: to)
         let removed = removeCards(from, startingAt: index, count: run.count)
         addCards(removed, to: to)
 
@@ -157,52 +161,114 @@ public final class Klondike: BaseGame {
     // MARK: 힌트
 
     public override func hint() -> Hint? {
-        // 1) 파운데이션으로
+        var candidates: [HintCandidate] = []
+
+        // 1) 파운데이션
+        if let top = topCard(wasteID),
+           let f = foundationIDs.first(where: { canDrop([top], from: wasteID, to: $0) }) {
+            candidates.append(HintCandidate(
+                hint: Hint(action: .move, from: wasteID, to: f,
+                           cardIndex: pile(wasteID).count - 1),
+                score: 1000, cardID: top.id))
+        }
         for t in tableauIDs {
             let cards = pile(t)
-            if let last = cards.indices.last, canDrop([cards[last]], from: t, to: foundationTarget(for: cards[last]) ?? PileID(.foundation, 0)) {
-                if let f = foundationIDs.first(where: { canDrop([cards[last]], from: t, to: $0) }) {
-                    return Hint(action: .move, from: t, to: f, cardIndex: last)
-                }
-            }
+            guard let last = cards.indices.last,
+                  let f = foundationIDs.first(where: { canDrop([cards[last]], from: t, to: $0) })
+            else { continue }
+            candidates.append(HintCandidate(
+                hint: Hint(action: .move, from: t, to: f, cardIndex: last),
+                score: 1000, cardID: cards[last].id))
         }
-        if let top = topCard(wasteID), let f = foundationIDs.first(where: { canDrop([top], from: wasteID, to: $0) }) {
-            return Hint(action: .move, from: wasteID, to: f, cardIndex: pile(wasteID).count - 1)
-        }
-        // 2) 웨이스트 → 열
+
+        // 2) 웨이스트 → 열. 빈 열에 묻는 것보다 기존 열에 붙이는 편이 낫다.
         if let top = topCard(wasteID) {
-            for t in tableauIDs where canDrop([top], from: wasteID, to: t) {
-                return Hint(action: .move, from: wasteID, to: t, cardIndex: pile(wasteID).count - 1)
+            for dest in tableauIDs where canDrop([top], from: wasteID, to: dest) {
+                candidates.append(HintCandidate(
+                    hint: Hint(action: .move, from: wasteID, to: dest,
+                               cardIndex: pile(wasteID).count - 1),
+                    score: isEmpty(dest) ? 700 : 800, cardID: top.id))
             }
         }
-        // 3) 열 → 열 (뒷면을 드러내거나 빈 열을 만드는 수)
+
+        // 3) 열 → 열. 뒷면 공개·열 비우기를 우선하고, 순수 재배치는 뒤로 둔다.
         for t in tableauIDs {
             let cards = pile(t)
-            guard let last = cards.indices.last else { continue }
-            for i in cards.indices.reversed() where cards[i].isFaceUp {
+            for i in cards.indices where cards[i].isFaceUp {
                 guard let run = movableRun(from: t, at: i) else { continue }
+                let reveals = i > 0 && !cards[i - 1].isFaceUp
                 for dest in tableauIDs where dest != t && canDrop(run, from: t, to: dest) {
-                    if isEmpty(dest) || (i > 0 && !cards[i - 1].isFaceUp) {
-                        return Hint(action: .move, from: t, to: dest, cardIndex: i)
+                    // 열 전체를 빈 열로: 빈 열만 자리를 바꾸는 무진전 수.
+                    if i == 0 && isEmpty(dest) { continue }
+                    let score: Int
+                    if reveals || (i == 0 && !isEmpty(dest)) {
+                        score = 600
+                    } else if isEmpty(dest) {
+                        score = 300
+                    } else {
+                        score = 100
                     }
+                    candidates.append(HintCandidate(
+                        hint: Hint(action: .move, from: t, to: dest, cardIndex: i),
+                        score: score, cardID: cards[i].id))
                 }
-                if i == last { break }
+                if i == cards.count - 1 { break }
             }
         }
-        // 4) 스톡
+
+        if let best = bestCandidate(candidates) { return best.hint }
         if !isEmpty(stockID) || !isEmpty(wasteID) {
             return Hint(action: .stock, from: stockID)
         }
         return Hint(action: .none)
     }
 
-    private func foundationTarget(for card: Card) -> PileID? {
-        foundationIDs.first { canPlaceOnFoundation(card, $0) }
+    /// 법적으로 둘 수 있는 수가 있는지. 순수 재배치도 해법의 일부가 될 수 있으므로
+    /// 진행 여부를 따지지 않고, 열 전체를 빈 열로 옮기는 무진전 수만 뺀다.
+    private func hasLegalMove() -> Bool {
+        if let top = topCard(wasteID) {
+            if foundationIDs.contains(where: { canDrop([top], from: wasteID, to: $0) }) { return true }
+            if tableauIDs.contains(where: { canDrop([top], from: wasteID, to: $0) }) { return true }
+        }
+        for t in tableauIDs {
+            let cards = pile(t)
+            for i in cards.indices where cards[i].isFaceUp {
+                guard let run = movableRun(from: t, at: i) else { continue }
+                if run.count == 1,
+                   foundationIDs.contains(where: { canDrop(run, from: t, to: $0) }) { return true }
+                for dest in tableauIDs where dest != t && canDrop(run, from: t, to: dest) {
+                    if i == 0 && isEmpty(dest) { continue }
+                    return true
+                }
+                if i == cards.count - 1 { break }
+            }
+        }
+        return false
+    }
+
+    /// 스톡이 빈 뒤 다음 순환에서 새로 드러날 웨이스트 top에 쓸 수 있는 수가 있는지.
+    private func stockCycleHasLegalMove() -> Bool {
+        var virtualStock = Array(pile(wasteID).reversed())
+        while !virtualStock.isEmpty {
+            let take = min(drawCount, virtualStock.count)
+            let drawn = Array(virtualStock.suffix(take))
+            virtualStock.removeLast(take)
+            guard let top = drawn.last else { break }
+            if foundationIDs.contains(where: { canDrop([top], from: wasteID, to: $0) }) { return true }
+            if tableauIDs.contains(where: { canDrop([top], from: wasteID, to: $0) }) { return true }
+        }
+        return false
     }
 
     public override func refreshStatus() {
         if foundationIDs.allSatisfy({ pile($0).count == 13 }) {
             status = .won
+            return
         }
+        guard status == .playing, isEmpty(stockID) else { return }
+        if hasLegalMove() { return }
+        // 웨이스트가 남아 있으면 다음 순환에서 top이 될 카드까지 확인한다.
+        if !isEmpty(wasteID), stockCycleHasLegalMove() { return }
+        status = .lost
     }
 }

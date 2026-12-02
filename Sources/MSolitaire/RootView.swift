@@ -478,6 +478,16 @@ struct RootView: View {
                 }
 
                 HStack(spacing: 10) {
+                    if !won {
+                        Button {
+                            controller.undo()
+                        } label: {
+                            Text(L("action.undo"))
+                        }
+                        .buttonStyle(PanelButtonStyle(prominent: false))
+                        .disabled(!controller.canUndo)
+                    }
+
                     if let summary = controller.lastChallengeSummary {
                         Button {
                             controller.returnToChallengeList()
@@ -518,7 +528,7 @@ struct RootView: View {
 
                     if !won, controller.lastChallengeSummary != nil {
                         Button {
-                            controller.showLost = false
+                            controller.closeResultPanel()
                             controller.openJourney(.retry)
                         } label: {
                             Text(L("retry.open"))
@@ -527,8 +537,7 @@ struct RootView: View {
                     }
 
                     Button {
-                        controller.showWin = false
-                        controller.showLost = false
+                        controller.closeResultPanel()
                     } label: {
                         Text(L("action.close"))
                     }

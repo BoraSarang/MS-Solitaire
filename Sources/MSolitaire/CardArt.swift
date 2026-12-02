@@ -308,7 +308,64 @@ func pipLayout(rank: Rank, in rect: CGRect) -> (centers: [CGPoint], size: CGFloa
     }, size)
 }
 
-func drawCardBack(_ ctx: inout GraphicsContext, rect: CGRect, style: String, theme: BackTheme) {
+/// 뒷면을 한 번 비트맵으로 구워 캐시한다.
+///
+/// 실제 창에서는 Canvas의 벡터 도형이 타일 단위로 캐시되었다가 앞면 카드 위에
+/// 늦게 합성되는 결함이 반복되었다(붉은 링 → 흰 틈 → 검은 마름모). 도형을
+/// 고치는 대신, 뒷면 도형을 매 프레임 그리지 않고 완성된 이미지 한 장으로
+/// 바꿔 그 재합성 경로 자체를 없앤다.
+@MainActor
+enum CardBackImage {
+    private static var cache: [String: CGImage] = [:]
+
+    private static func key(style: String, theme: BackTheme, size: CGSize,
+                            scale: CGFloat) -> String {
+        let pixelW = Int((size.width * scale).rounded())
+        let pixelH = Int((size.height * scale).rounded())
+        return "\(style)|\(theme.titleKey)|\(pixelW)x\(pixelH)"
+    }
+
+    /// 이미 구워 둔 비트맵만 찾는다. 없으면 nil(그리기를 유발하지 않는다).
+    static func cached(style: String, theme: BackTheme, size: CGSize,
+                       displayScale: CGFloat) -> CGImage? {
+        cache[key(style: style, theme: theme, size: size, scale: max(displayScale, 2))]
+    }
+
+    static func image(style: String, theme: BackTheme, size: CGSize,
+                      displayScale: CGFloat) -> CGImage? {
+        // 창 배율이 1x여도 2x로 구워 두어, 창을 키우거나 카드가 애니메이션으로
+        // 확대될 때 흐려지지 않게 한다.
+        let scale = max(displayScale, 2)
+        let key = key(style: style, theme: theme, size: size, scale: scale)
+        if let hit = cache[key] { return hit }
+
+        let content = Canvas { context, canvasSize in
+            var ctx = context
+            drawCardBackVector(&ctx, rect: CGRect(origin: .zero, size: canvasSize),
+                               style: style, theme: theme)
+        }
+        .frame(width: size.width, height: size.height)
+
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = scale
+        renderer.isOpaque = false
+        guard let image = renderer.cgImage else { return nil }
+        cache[key] = image
+        return image
+    }
+}
+
+func drawCardBack(_ ctx: inout GraphicsContext, rect: CGRect, style: String, theme: BackTheme,
+                  image: CGImage? = nil) {
+    if let image {
+        ctx.draw(Image(decorative: image, scale: 1, orientation: .up), in: rect)
+        return
+    }
+    drawCardBackVector(&ctx, rect: rect, style: style, theme: theme)
+}
+
+func drawCardBackVector(_ ctx: inout GraphicsContext, rect: CGRect, style: String,
+                        theme: BackTheme) {
     let x = rect.minX, y = rect.minY
     ctx.fill(cardRect(rect), with: .color(theme.deep))
     ctx.stroke(cardRect(rect), with: .color(theme.deep.opacity(0.8)), lineWidth: 1)
@@ -338,18 +395,26 @@ func drawCardBack(_ ctx: inout GraphicsContext, rect: CGRect, style: String, the
 
     switch style {
     case "rays", "waves":
-        let r = CGRect(x: cx - 16, y: cy - 16, width: 32, height: 32)
-        ctx.fill(Path(ellipseIn: r), with: .color(theme.deep))
-        ctx.stroke(Path(ellipseIn: r), with: .color(theme.hilite), lineWidth: 1)
+        // 1pt 테두리 대신 두 겹 채움으로 경계를 만든다. 얇은 획 경로는
+        // 실제 창의 타일 캐시에서 앞면 카드 위로 늦게 합성되어, 카드
+        // 한가운데에 테두리만 남는 결함이 있었다. 채움은 순서를 지킨다.
+        let outer = CGRect(x: cx - 16, y: cy - 16, width: 32, height: 32)
+        let core = CGRect(x: cx - 15, y: cy - 15, width: 30, height: 30)
+        ctx.fill(Path(ellipseIn: outer), with: .color(theme.hilite))
+        ctx.fill(Path(ellipseIn: core), with: .color(theme.deep))
     case "stars":
         drawBackStar(&ctx, cx: cx, cy: cy, size: 17, color: theme.hilite)
         drawBackStar(&ctx, cx: cx, cy: cy, size: 9, color: theme.deep)
     default:
         // 가운데 문양도 마름모. 예전 4점 곡선은 원으로 보였다.
+        // 테두리는 획이 아니라 바깥 채움(밝은 색) + 안쪽 채움(어두운 색)으로
+        // 만든다. 1pt 획은 앞면으로 뒤집힌 카드 위에 다시 나타났다.
         let emblem = SuitArt.diamondPath()
             .applying(CGAffineTransform(translationX: cx, y: cy).scaledBy(x: 38, y: 38))
-        ctx.fill(emblem, with: .color(theme.deep))
-        ctx.stroke(emblem, with: .color(theme.hilite), lineWidth: 1)
+        let core = SuitArt.diamondPath()
+            .applying(CGAffineTransform(translationX: cx, y: cy).scaledBy(x: 35, y: 35))
+        ctx.fill(emblem, with: .color(theme.hilite))
+        ctx.fill(core, with: .color(theme.deep))
     }
 }
 

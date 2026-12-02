@@ -306,6 +306,8 @@ final class GameController: ObservableObject {
     private var undoStack: [GameSnapshot] = []
     private var timer: Timer?
     private var outcomeRecorded = false
+    /// 패배는 결과 패널을 닫거나 새 판을 시작할 때 확정한다. 그 전에는 실행 취소로 되돌릴 수 있다.
+    private var pendingLoss = false
     private var usedUndoThisGame = false
     private var usedHintThisGame = false
     private var suppressSettingsNote = false
@@ -530,6 +532,7 @@ final class GameController: ObservableObject {
     // MARK: 새 게임·전환
 
     func newGame(kind newKind: GameKind? = nil, options requested: GameOptions? = nil) {
+        commitPendingLoss()
         let hadChallenge = activeChallenge != nil
         let abandoned = abandonActiveChallenge()
         let target = newKind ?? kind
@@ -578,6 +581,7 @@ final class GameController: ObservableObject {
         undoStack.removeAll()
         hasStartedClock = false
         outcomeRecorded = false
+        pendingLoss = false
         usedUndoThisGame = false
         usedHintThisGame = false
         lastChallengeSummary = nil
@@ -656,6 +660,7 @@ final class GameController: ObservableObject {
         activeChallenge = nil
         lastChallengeSummary = nil
         lastAlbumCard = nil
+        pendingLoss = false
         gameDay = today
         usedUndoThisGame = false
         usedHintThisGame = false
@@ -711,6 +716,7 @@ final class GameController: ObservableObject {
 
     func restartDeal() {
         showRestartConfirm = false
+        commitPendingLoss()
         if let active = activeChallenge {
             _ = abandonActiveChallenge()
             switch active.mode {
@@ -760,6 +766,7 @@ final class GameController: ObservableObject {
     /// 결과 패널에서 도전 목록으로 돌아간다. 컬렉션·주간·퍼즐은 해당 화면으로 연다.
     func returnToChallengeList() {
         guard let summary = lastChallengeSummary else { return }
+        commitPendingLoss()
         showWin = false
         showLost = false
         switch summary.mode {
@@ -965,6 +972,7 @@ final class GameController: ObservableObject {
 
     private func applyChallenge(mode: ChallengeMode, id: String, kind newKind: GameKind,
                                 seed: UInt64, options: GameOptions, ranked: Bool) {
+        commitPendingLoss()
         kind = newKind
         game = GameFactory.make(kind: newKind, seed: seed, options: options)
         gameDay = mode == .daily ? id : today
@@ -1195,6 +1203,7 @@ final class GameController: ObservableObject {
 
     /// 실패한 원정대를 1단계부터 다시 시작한다.
     func restartWeeklyRun() {
+        commitPendingLoss()
         weeklyState.restart(weekStart: currentWeekStart)
         saveChallenges()
         showJourney = false
@@ -1203,6 +1212,7 @@ final class GameController: ObservableObject {
 
     /// 결과 패널에서 바로 다음 단계로 넘어간다.
     func startNextWeeklyStage() {
+        commitPendingLoss()
         showWin = false
         showLost = false
         startWeeklyStage()
@@ -1650,7 +1660,8 @@ final class GameController: ObservableObject {
     }
 
     func undo() {
-        guard game.status == .playing else { return }
+        let wasLost = game.status == .lost
+        guard game.status == .playing || (wasLost && pendingLoss) else { return }
         if activeDailyTwist?.blocksUndo == true {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.twist.noUndo"))
@@ -1665,6 +1676,14 @@ final class GameController: ObservableObject {
         selection = nil
         hint = nil
         message = nil
+        if wasLost {
+            // 패배는 아직 기록하지 않았으므로 실행 취소로 판을 되살린다.
+            pendingLoss = false
+            outcomeRecorded = false
+            lastChallengeSummary = nil
+            showLost = false
+            startTimer()
+        }
         usedUndoThisGame = true
         SoundPlayer.shared.play(.undo)
         save()
@@ -1672,8 +1691,10 @@ final class GameController: ObservableObject {
     }
 
     var canUndo: Bool {
-        !undoStack.isEmpty && game.status == .playing
-            && !(activeDailyTwist?.blocksUndo ?? false)
+        guard !undoStack.isEmpty, !(activeDailyTwist?.blocksUndo ?? false) else {
+            return false
+        }
+        return game.status == .playing || (game.status == .lost && pendingLoss)
     }
 
     // MARK: 마무리 판정
@@ -1835,17 +1856,10 @@ final class GameController: ObservableObject {
             stopTimer()
             if !outcomeRecorded {
                 outcomeRecorded = true
-                let active = activeChallenge
-                let before = unlockedIDs()
-                stats.recordLoss(kind, options: game.options)
-                finishChallenge()
-                updateMissions(active: active, won: false,
-                               clean: false, noHint: !usedHintThisGame)
+                pendingLoss = true
+                lastChallengeSummary = evaluateChallenge()
                 showLost = true
                 SoundPlayer.shared.play(.lose)
-                Self.write(stats, to: Self.statsURL)
-                announceAchievements(since: before)
-                try? FileManager.default.removeItem(at: Self.saveURL)
             }
         case .playing:
             break
@@ -1928,9 +1942,10 @@ final class GameController: ObservableObject {
         saveChallenges()
     }
 
-    /// 진행 중인 도전 결과를 남기고 요약을 만든다(일일·이벤트·컬렉션).
-    private func finishChallenge() {
-        guard let active = activeChallenge else { return }
+    /// 진행 중인 도전을 평가해 요약만 만든다. 전적에는 아직 쓰지 않는다.
+    /// 패배는 결과 패널을 닫을 때 `commitPendingLoss()`가 확정한다.
+    private func evaluateChallenge() -> ChallengeSummary? {
+        guard let active = activeChallenge else { return nil }
         let goals: [DailyGoal]
         let result: DailyResult
         let title: String
@@ -1955,8 +1970,7 @@ final class GameController: ObservableObject {
             labelKey = active.ranked ? "daily.ranked" : "daily.practice"
         case .collection:
             guard let entry = CollectionCatalog.challenge(id: active.id) else {
-                activeChallenge = nil
-                return
+                return nil
             }
             goals = entry.challenge.goals
             result = entry.challenge.evaluate(game: game, elapsed: elapsed,
@@ -1966,13 +1980,11 @@ final class GameController: ObservableObject {
             labelKey = "collection.attempt"
         case .weekly:
             guard let parsed = WeeklyPlan.parseStageID(active.id) else {
-                activeChallenge = nil
-                return
+                return nil
             }
             let plan = WeeklyPlan.make(weekStart: parsed.weekStart)
             guard parsed.stage < plan.stages.count else {
-                activeChallenge = nil
-                return
+                return nil
             }
             let stage = plan.stages[parsed.stage]
             goals = stage.goals
@@ -1983,8 +1995,7 @@ final class GameController: ObservableObject {
             labelKey = "weekly.attempt"
         case .puzzle:
             guard let puzzle = PuzzleCatalog.puzzle(id: active.id) else {
-                activeChallenge = nil
-                return
+                return nil
             }
             goals = puzzle.goals
             result = puzzle.evaluate(game: game, elapsed: elapsed,
@@ -1994,9 +2005,6 @@ final class GameController: ObservableObject {
             labelKey = "puzzle.attempt"
         }
 
-        if active.ranked || active.mode == .collection {
-            storeChallengeResult(active: active, result: result)
-        }
         var summary = ChallengeSummary(mode: active.mode,
                                        id: active.id,
                                        kind: active.gameKind,
@@ -2015,8 +2023,10 @@ final class GameController: ObservableObject {
             summary.twistMet = dailyState.twists[active.id] == true
         }
         if active.mode == .weekly, let parsed = WeeklyPlan.parseStageID(active.id) {
-            let run = weeklyState.run(weekStart: parsed.weekStart)
-                ?? WeeklyRun(weekStart: parsed.weekStart)
+            // 실제 기록 전에 복사본으로 결과를 미리 반영해 패널의 완료·실패 표시를 맞춘다.
+            var preview = weeklyState
+            let run = preview.record(weekStart: parsed.weekStart, stage: parsed.stage,
+                                     result: result)
             summary.weeklyStage = parsed.stage + 1
             summary.weeklyTotal = WeeklyPlan.stageCount
             summary.weeklyCompleted = run.completed
@@ -2026,8 +2036,48 @@ final class GameController: ObservableObject {
         if active.mode == .puzzle, let puzzle = PuzzleCatalog.puzzle(id: active.id) {
             summary.puzzlePar = puzzle.parMoves
         }
-        lastChallengeSummary = summary
+        return summary
+    }
+
+    /// 도전 결과를 전적에 확정하고 활성 도전을 끝낸다.
+    private func commitChallenge(_ summary: ChallengeSummary?) {
+        guard let active = activeChallenge else { return }
+        if let summary {
+            if active.ranked || active.mode == .collection {
+                storeChallengeResult(active: active, result: summary.result)
+            }
+            lastChallengeSummary = summary
+        }
         activeChallenge = nil
+    }
+
+    /// 승리 시 도전을 바로 확정한다.
+    private func finishChallenge() {
+        commitChallenge(evaluateChallenge())
+    }
+
+    /// 지연해 둔 패배를 지금 확정한다. 결과 패널 닫기·새 판·도전 전환 시 호출한다.
+    private func commitPendingLoss() {
+        guard pendingLoss else { return }
+        pendingLoss = false
+        showLost = false
+        let active = activeChallenge
+        let before = unlockedIDs()
+        stats.recordLoss(kind, options: game.options)
+        commitChallenge(lastChallengeSummary)
+        updateMissions(active: active, won: false,
+                       clean: false, noHint: !usedHintThisGame)
+        Self.write(stats, to: Self.statsURL)
+        announceAchievements(since: before)
+        try? FileManager.default.removeItem(at: Self.saveURL)
+        bump()
+    }
+
+    /// 결과 패널을 닫는다. 패배는 이 시점에 전적에 남는다.
+    func closeResultPanel() {
+        commitPendingLoss()
+        showWin = false
+        showLost = false
     }
 
     private func unlockedIDs() -> Set<String> {

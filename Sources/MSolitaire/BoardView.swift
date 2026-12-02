@@ -118,7 +118,9 @@ private struct MotionState {
 
 struct BoardView: View {
     @ObservedObject var controller: GameController
+    @Environment(\.displayScale) private var displayScale
     @State private var layout: BoardLayout
+    @State private var backImage: CGImage?
 
     @State private var drag: DragState?
     @State private var lastTap: (key: String, time: Date)?
@@ -138,6 +140,11 @@ struct BoardView: View {
 
     private var back: BackTheme {
         backThemes[controller.settings.back] ?? backThemes["lattice"]!
+    }
+
+    /// 뒷면 비트맵을 다시 구워야 하는 조건. 테마나 화면 배율이 바뀔 때만 갱신한다.
+    private var backKey: String {
+        "\(controller.settings.back)|\(back.titleKey)|\(Int((displayScale * 100).rounded()))"
     }
 
     var body: some View {
@@ -171,6 +178,15 @@ struct BoardView: View {
         }
         .onChange(of: controller.revision) { _, _ in
             refreshLayout()
+        }
+        .task(id: backKey) {
+            // 테마가 바뀌면 이전 그림을 즉시 버리고, 새 비트맵이 준비될 때까지는
+            // 벡터 폴백으로 그린다. 잘못된 테마가 한 프레임 남지 않는다.
+            backImage = nil
+            let image = CardBackImage.image(style: controller.settings.back, theme: back,
+                                            size: Metrics.cardSize,
+                                            displayScale: displayScale)
+            if !Task.isCancelled { backImage = image }
         }
         .onDisappear {
             motionTask?.cancel()
@@ -349,13 +365,32 @@ struct BoardView: View {
 
     // MARK: 그리기
 
+    /// 카드 뒷면은 미리 구운 비트맵만 그린다.
+    ///
+    /// 벡터 뒷면은 실제 창의 타일 캐시에서 앞면 카드 위로 늦게 합성되어
+    /// 검은 마름모가 반복해서 나타났다. 비트맵이 아직 없을 때(첫 프레임)도
+    /// 벡터로 되돌아가지 않고, 무늬 없는 단색 뒷면을 임시로 그린다.
+    private func drawBack(_ ctx: inout GraphicsContext, rect: CGRect) {
+        let image = backImage ?? CardBackImage.cached(style: controller.settings.back,
+                                                      theme: back,
+                                                      size: Metrics.cardSize,
+                                                      displayScale: displayScale)
+        if let image {
+            drawCardBack(&ctx, rect: rect, style: controller.settings.back,
+                         theme: back, image: image)
+            return
+        }
+        ctx.fill(cardRect(rect), with: .color(back.deep))
+        ctx.fill(cardRect(rect.insetBy(dx: 5, dy: 5)), with: .color(back.mid))
+    }
+
     private func drawBoard(_ ctx: inout GraphicsContext) {
         for slot in layout.slots {
             drawSlot(&ctx, rect: slot.rect, theme: theme, symbol: slot.symbol)
         }
 
         if controller.game.count(PileID(.stock, 0)) > 0, layout.stockRect != .zero {
-            drawCardBack(&ctx, rect: layout.stockRect, style: controller.settings.back, theme: back)
+            drawBack(&ctx, rect: layout.stockRect)
             drawStockCount(&ctx, count: controller.game.count(PileID(.stock, 0)),
                            rect: layout.stockRect)
         }
@@ -368,7 +403,7 @@ struct BoardView: View {
                 drawCardFace(&ctx, card: spot.card, rect: spot.rect,
                              treasure: controller.isTreasure(spot.card))
             } else {
-                drawCardBack(&ctx, rect: spot.rect, style: controller.settings.back, theme: back)
+                drawBack(&ctx, rect: spot.rect)
             }
         }
 
