@@ -317,7 +317,7 @@ enum AchievementID: String, CaseIterable, Sendable {
         case .wins10: return 10
         case .wins50: return 50
         case .wins100: return 100
-        case .winAll: return 5
+        case .winAll: return GameKind.allCases.count
         case .dailyStreak3: return 3
         case .dailyStreak7: return 7
         case .eventBadge5: return 5

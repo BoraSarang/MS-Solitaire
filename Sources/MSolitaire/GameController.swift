@@ -120,7 +120,7 @@ enum StatVariants {
         case .spider:
             let suits = [1, 2, 4].contains(options.spiderSuits) ? options.spiderSuits : 1
             return "spider.\(suits)"
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             return kind.rawValue
         }
     }
@@ -140,7 +140,7 @@ enum StatVariants {
                             options: GameOptions(spiderSuits: suits),
                             titleKey: "variant.spider.\(suits)")
             }
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             return [StatVariant(key: kind.rawValue, kind: kind,
                                 options: .standard, titleKey: kind.titleKey)]
         }
@@ -575,7 +575,7 @@ final class GameController: ObservableObject {
             settings.klondikeDraw = options.klondikeDraw
         case .spider:
             settings.spiderSuits = options.spiderSuits
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             break
         }
         suppressSettingsNote = false
@@ -621,7 +621,7 @@ final class GameController: ObservableObject {
             return options.klondikeDraw == game.options.klondikeDraw
         case .spider:
             return options.spiderSuits == game.options.spiderSuits
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             return true
         }
     }
@@ -2425,6 +2425,12 @@ final class GameController: ObservableObject {
         case .triPeaks:
             let left = (0..<TriPeaks.slotCount).filter { !game.pile(PileID(.peak, $0)).isEmpty }.count
             return Double(28 - left) / 28.0
+        case .golf:
+            let left = (0..<Golf.columns).reduce(0) { $0 + game.count(PileID(.tableau, $1)) }
+            return Double(35 - left) / 35.0
+        case .yukon:
+            let total = (0..<4).reduce(0) { $0 + game.count(PileID(.foundation, $1)) }
+            return Double(total) / 52.0
         }
     }
 

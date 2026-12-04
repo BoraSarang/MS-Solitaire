@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md)
 
-A native macOS solitaire app with the five Microsoft Solitaire Collection games and the same core rules.
+A native macOS solitaire app with seven Microsoft Solitaire Collection games and the same core rules.
 Built with Swift 6, SwiftUI `Canvas`, and SwiftPM. No third-party runtime.
 All deals, challenges, and collections are generated locally — no Microsoft assets, accounts, or online services.
 
@@ -15,6 +15,8 @@ All deals, challenges, and collections are generated locally — no Microsoft as
 | Spider | Normal (1 suit) · Hard (2) · Expert (4) | One, two, or four suits, five stock deals, K→A runs |
 | Pyramid | Normal | Pairs sum to 13, kings alone, three stock passes |
 | TriPeaks | Easy | Three peaks, one stock pass, king–ace wrap, streak scoring |
+| Golf | Normal | Seven columns, one-card stock pass, rank ±1 onto the waste, no suit |
+| Yukon | Hard | Seven columns, move face-up runs onto rank +1 opposite color, no stock |
 
 The same difficulty badge appears in the top bar, the game-switch menu, Settings, Statistics, and How to Play.
 
@@ -96,7 +98,7 @@ clock. A restored game keeps running only if it already had a move.
 v0.7.7 — the retry list now keeps only today's daily/event practice (ranked records are locked) and counts only
 challenges that can still improve: collections, puzzles, and the weekly expedition. Clearing one (win with all goals,
 or restart the weekly run) removes it from the list, so it no longer grows without bound. The list reads only today's
-records (374 → 59 items in real data) and scrolls lazily. On the daily screen, the top bar is today's five games and
+records (374 → 59 items in real data) and scrolls lazily. On the daily screen, the top bar is today's seven games and
 each row's seven bars are that game's last seven days.
 
 The difficulty badge in the top bar opens a picker (Klondike draw 1 / draw 3, Spider 1 / 2 / 4 suits)
@@ -110,7 +112,7 @@ Diamonds are drawn as real rhombi (they used to collapse into circles) and every
 pre-flattened into fine polylines, so no hairline gap can appear along a curved pip edge in the live window,
 with a retry list that keeps today's practice only and clears collections, puzzles, and the weekly run when resolved,
 plus failed/partial status on the calendar, today's header, collection rows, and puzzle tiles,
-all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
+all seven games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
 plus difficulty badges (Easy/Normal/Hard/Expert) across collections, daily challenges, and events,
 daily challenges with a date picker (the 1st of the month two months ago through today) that keeps the date you are playing,
 a rotating daily event,

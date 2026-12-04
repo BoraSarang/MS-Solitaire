@@ -1,5 +1,5 @@
 "app.title" = "MS-Solitaire";
-"app.tagline" = "다섯 가지 클래식 솔리테어";
+"app.tagline" = "일곱 가지 클래식 솔리테어";
 
 "game.klondike" = "클론다이크";
 "game.klondike.sub" = "1장 또는 3장 넘기기";
@@ -11,6 +11,10 @@
 "game.pyramid.sub" = "합 13 짝 맞추기";
 "game.tripeaks" = "트라이픽스";
 "game.tripeaks.sub" = "세 봉우리 지우기";
+"game.golf" = "골프";
+"game.golf.sub" = "한 끗씩 걷어내기";
+"game.yukon" = "유콘";
+"game.yukon.sub" = "묶음째 옮기기";
 
 "hud.score" = "점수";
 "hud.time" = "시간";
@@ -158,7 +162,7 @@
 "variant.spider.4" = "4무늬";
 
 "help.title" = "도움말";
-"help.intro" = "다섯 게임 모두 Microsoft Solitaire Collection의 표준 규칙을 따릅니다.";
+"help.intro" = "일곱 게임 모두 Microsoft Solitaire Collection의 표준 규칙을 따릅니다.";
 "help.klondike.title" = "클론다이크";
 "help.klondike.body" = "에이스부터 킹까지 네 개의 파운데이션을 만듭니다. 열에서는 색을 번갈아 가며 내림차순으로 쌓고, 빈 열에는 킹만 놓을 수 있습니다. 스톡을 넘기고, 다 쓰면 웨이스트를 다시 뒤집어 씁니다.";
 "help.freecell.title" = "프리셀";
@@ -169,6 +173,10 @@
 "help.pyramid.body" = "합이 13이 되는 두 카드를 제거합니다. 킹은 혼자 제거합니다. 아래 카드가 모두 없어진 카드, 웨이스트 맨 위, 스톡 맨 위 카드를 쓸 수 있습니다. 스톡 맨 위와 웨이스트 맨 위도 서로 짝지을 수 있습니다(다른 카드를 먼저 고른 뒤 스톡을 누름). 스톡은 3패스까지 넘길 수 있습니다.";
 "help.tripeaks.title" = "트라이픽스";
 "help.tripeaks.body" = "웨이스트 카드와 한 끗 차이(±1) 나는 카드를 지웁니다. 킹과 에이스는 서로 이어집니다. 스톡은 1패스이며, 연속으로 지울수록 점수가 커집니다.";
+"help.golf.title" = "골프";
+"help.golf.body" = "7열에 5장씩 모두 앞면으로 깔립니다. 각 열의 맨 아래 카드를 웨이스트 카드와 한 끗 차이(±1)일 때 웨이스트로 걷어냅니다. 무늬는 상관없고 킹과 에이스는 이어지지 않습니다. 킹 위에는 아무 카드도 올릴 수 없습니다. 스톡은 1패스이며, 스톡이 비고 걷어낼 카드가 없으면 판이 끝납니다.";
+"help.yukon.title" = "유콘";
+"help.yukon.body" = "앞면 카드와 그 위의 카드를 한 끗 높고 반대색인 카드 위로 옮깁니다. 빈 열에는 아무 카드나 놓을 수 있습니다. 스톡은 없으며, 네 기초를 에이스부터 킹까지 쌓으면 이깁니다.";
 "help.daily.title" = "오늘의 도전과 별 클럽";
 "help.daily.body" = "모든 게임에 목표 3개·별 3개가 붙은 고정 판이 매일 열립니다. 날짜를 눌러 두 달 전 1일부터 오늘까지 골라 플레이할 수 있고, 달력의 점으로 그날의 승리 진행을 확인합니다. 게임마다 하루 한 번만 순위전으로 기록되고 다시 하면 연습입니다. 오늘의 이벤트는 날짜마다 규칙이 바뀌는 특별 판입니다. 오늘의 판에는 금테 보물 카드 3장, 임무 3개, 변형(취소 금지·힌트 금지·12분 제한·무결점)이 함께 붙어 보너스 별을 줍니다. 모은 별은 별 클럽 레벨이 되어 탁자·카드 뒷면·배지를 열어 줍니다.";
 "help.collections.title" = "컬렉션";
@@ -203,11 +211,11 @@
 "daily.today" = "오늘";
 "daily.range.note" = "두 달 전 1일부터 오늘까지 날짜를 골라 플레이할 수 있습니다.";
 "daily.calendar.title" = "날짜 선택";
-"daily.calendar.summary" = "승리 %d/5 · 실패 %d · 별 %d";
-"daily.calendar.dayHelp" = "%@ · 승리 %d/5 · 실패 %d · 별 %d";
+"daily.calendar.summary" = "승리 %d/7 · 실패 %d · 별 %d";
+"daily.calendar.dayHelp" = "%@ · 승리 %d/7 · 실패 %d · 별 %d";
 "daily.pass.none" = "미도전";
 "daily.pass.attempted" = "도전함";
-"daily.pass.partial" = "승리 %d/5";
+"daily.pass.partial" = "승리 %d/7";
 "daily.pass.partial.legend" = "일부 승리";
 "daily.pass.cleared" = "전부 클리어";
 "daily.pass.locked" = "플레이할 수 없는 날짜";
@@ -255,6 +263,8 @@
 "event.title.2" = "이중 함정";
 "event.title.3" = "맑은 하늘";
 "event.title.4" = "마지막 한 장";
+"event.title.5" = "넓은 들판";
+"event.title.6" = "높은 산자락";
 "event.badge" = "별 2개 이상 배지";
 "event.rule.standard" = "기본 규칙";
 "event.rule.klondike1" = "1장 넘기기";
@@ -378,7 +388,7 @@
 "badge.wins.100.title" = "센추리 클럽";
 "badge.wins.100.detail" = "100판을 이깁니다.";
 "badge.win.all.title" = "그랜드 투어";
-"badge.win.all.detail" = "다섯 게임 모두에서 이깁니다.";
+"badge.win.all.detail" = "일곱 게임 모두에서 이깁니다.";
 "badge.daily.first.title" = "일일 단골";
 "badge.daily.first.detail" = "일일 도전을 한 번 플레이합니다.";
 "badge.daily.win.title" = "일일 승자";
@@ -567,7 +577,7 @@
 "daily.legend.none" = "미도전";
 "daily.legend.fill" = "금색 배경=전부 완료 · 빨간 배경=전부 실패";
 "daily.history.label" = "최근 7일";
-"daily.history.legend" = "상단 막대=오늘 5게임 · 행 막대=최근 7일 (금색=성공, 빨강=실패, 회색=기권/미도전)";
+"daily.history.legend" = "상단 막대=오늘 7게임 · 행 막대=최근 7일 (금색=성공, 빨강=실패, 회색=기권/미도전)";
 
 "journey.tab.retry" = "재도전";
 

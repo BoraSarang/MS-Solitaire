@@ -381,6 +381,132 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(lost.status, .lost)
     }
 
+    // MARK: Golf
+
+    func testGolfDeal() {
+        let game = Golf(seed: 42, options: .standard)
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 16)
+        XCTAssertEqual(game.pile(PileID(.waste, 0)).count, 1)
+        for i in 0..<Golf.columns {
+            let column = game.pile(PileID(.tableau, i))
+            XCTAssertEqual(column.count, Golf.columnHeight)
+            XCTAssertTrue(column.allSatisfy(\.isFaceUp))
+        }
+        XCTAssertEqual(game.piles.reduce(0) { $0 + $1.cards.count }, 52)
+    }
+
+    func testGolfRankAdjacencyAndAceKing() {
+        let game = Golf(seed: 1, options: .standard)
+        clear(game)
+        put(game, .waste, 0, [card(.seven, .hearts)])
+        put(game, .tableau, 0, [card(.eight, .spades)])
+        put(game, .tableau, 1, [card(.six, .clubs)])
+        put(game, .tableau, 2, [card(.nine, .diamonds)])
+        put(game, .tableau, 3, [card(.king, .spades)])
+        XCTAssertTrue(game.canDrop([card(.eight, .spades)],
+                                   from: PileID(.tableau, 0), to: PileID(.waste, 0)))
+        XCTAssertTrue(game.canDrop([card(.six, .clubs)],
+                                   from: PileID(.tableau, 1), to: PileID(.waste, 0)))
+        XCTAssertFalse(game.canDrop([card(.nine, .diamonds)],
+                                    from: PileID(.tableau, 2), to: PileID(.waste, 0)))
+        // A와 K는 이어지지 않는다(클래식 골프).
+        put(game, .waste, 0, [card(.ace, .hearts)])
+        XCTAssertFalse(game.canDrop([card(.king, .spades)],
+                                    from: PileID(.tableau, 3), to: PileID(.waste, 0)))
+    }
+
+    func testGolfMoveScoresAndWin() {
+        let game = Golf(seed: 1, options: .standard)
+        clear(game)
+        put(game, .waste, 0, [card(.five, .hearts)])
+        put(game, .tableau, 0, [card(.six, .spades)])
+        put(game, .tableau, 1, [card(.seven, .clubs)])
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 0), at: 0, to: PileID(.waste, 0)))
+        XCTAssertEqual(game.score, 5)
+        XCTAssertEqual(game.moves, 1)
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 1), at: 0, to: PileID(.waste, 0)))
+        XCTAssertEqual(game.status, .won)
+        XCTAssertEqual(game.score, 110) // 회수 2장 + 클리어 100
+    }
+
+    func testGolfStockAndLoss() {
+        let game = Golf(seed: 3, options: .standard)
+        clear(game)
+        put(game, .waste, 0, [card(.five, .hearts)])
+        put(game, .stock, 0, [card(.two, .clubs, up: false)])
+        put(game, .tableau, 0, [card(.nine, .spades)])
+        game.drawFromStock()
+        XCTAssertEqual(game.pile(PileID(.stock, 0)).count, 0)
+        XCTAssertEqual(game.pile(PileID(.waste, 0)).count, 2)
+        XCTAssertEqual(game.status, .lost)
+    }
+
+    // MARK: Yukon
+
+    func testYukonDeal() {
+        let game = Yukon(seed: 42, options: .standard)
+        for i in 0..<Yukon.columns {
+            let column = game.pile(PileID(.tableau, i))
+            if i == 0 {
+                XCTAssertEqual(column.count, 1)
+                XCTAssertTrue(column[0].isFaceUp)
+            } else {
+                XCTAssertEqual(column.count, i + 5)
+                XCTAssertTrue(column.prefix(i).allSatisfy { !$0.isFaceUp })
+                XCTAssertTrue(column.suffix(5).allSatisfy(\.isFaceUp))
+            }
+        }
+        XCTAssertEqual(game.piles.reduce(0) { $0 + $1.cards.count }, 52)
+        XCTAssertTrue((0..<4).allSatisfy { game.pile(PileID(.foundation, $0)).isEmpty })
+    }
+
+    func testYukonRunAndEmptyColumn() {
+        let game = Yukon(seed: 1, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.eight, .spades), card(.seven, .hearts), card(.six, .clubs)])
+        put(game, .tableau, 1, [card(.eight, .clubs)])
+        put(game, .tableau, 2, [card(.nine, .spades)])
+        // 앞면 카드와 그 위 카드를 한 묶음으로 집는다.
+        XCTAssertEqual(game.movableRun(from: PileID(.tableau, 0), at: 1)?.count, 2)
+        XCTAssertTrue(game.canDrop([card(.seven, .hearts)],
+                                   from: PileID(.tableau, 0), to: PileID(.tableau, 1)))
+        // 같은 색 9♠ 위에는 못 놓는다.
+        XCTAssertFalse(game.canDrop([card(.seven, .hearts)],
+                                    from: PileID(.tableau, 0), to: PileID(.tableau, 2)))
+        // 빈 열에는 아무 카드나 놓는다.
+        XCTAssertTrue(game.canDrop([card(.seven, .hearts)],
+                                   from: PileID(.tableau, 0), to: PileID(.tableau, 3)))
+    }
+
+    func testYukonFlipAndFoundationScore() {
+        let game = Yukon(seed: 1, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.eight, .spades, up: false), card(.seven, .hearts)])
+        put(game, .tableau, 1, [card(.eight, .clubs)])
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 0), at: 1, to: PileID(.tableau, 1)))
+        XCTAssertEqual(game.score, 5) // 소스 뒷면 뒤집기
+        XCTAssertTrue(game.pile(PileID(.tableau, 0)).last?.isFaceUp == true)
+
+        put(game, .foundation, 0, [card(.ace, .hearts)])
+        put(game, .tableau, 2, [card(.two, .hearts)])
+        XCTAssertTrue(game.performMove(from: PileID(.tableau, 2), at: 0, to: PileID(.foundation, 0)))
+        XCTAssertEqual(game.score, 15) // 기초 +10
+        XCTAssertEqual(game.moves, 2)
+    }
+
+    func testYukonWin() {
+        let game = Yukon(seed: 1, options: .standard)
+        clear(game)
+        let deck = Deck.make()
+        for suit in Suit.allCases {
+            let cards = deck.filter { $0.suit == suit }
+                .sorted { $0.rank.rawValue < $1.rank.rawValue }
+            put(game, .foundation, suit.rawValue, cards)
+        }
+        game.refreshStatus()
+        XCTAssertEqual(game.status, .won)
+    }
+
     // MARK: 힌트
 
     func testKlondikeHintSkipsImmediateReverse() {

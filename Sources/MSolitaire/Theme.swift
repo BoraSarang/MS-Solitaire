@@ -202,6 +202,8 @@ func style(for kind: GameKind) -> GameStyle {
     case .freeCell: return GameStyle(faceUpDY: 28, faceDownDY: 28, wasteFan: 0)
     case .spider: return GameStyle(faceUpDY: 30, faceDownDY: 8, wasteFan: 0)
     case .pyramid, .triPeaks: return GameStyle(faceUpDY: 0, faceDownDY: 0, wasteFan: 0)
+    case .golf: return GameStyle(faceUpDY: 24, faceDownDY: 0, wasteFan: 20)
+    case .yukon: return GameStyle(faceUpDY: 28, faceDownDY: 8, wasteFan: 0)
     }
 }
 

@@ -250,6 +250,10 @@ struct DailyChallenge: Equatable, Sendable {
             baseScore = 250; step = 100; baseTime = 240; baseMoves = 40
         case .triPeaks:
             baseScore = 200; step = 60; baseTime = 240; baseMoves = 60
+        case .golf:
+            baseScore = 250; step = 50; baseTime = 240; baseMoves = 45
+        case .yukon:
+            baseScore = 500; step = 100; baseTime = 360; baseMoves = 120
         }
 
         var score = baseScore + variation * step
@@ -302,7 +306,8 @@ struct DailyEvent: Equatable, Sendable {
 
     static func make(day: String) -> DailyEvent {
         let ordinal = DailyClock.dayOrdinal(day)
-        let index = ((ordinal % 5) + 5) % 5
+        let count = GameKind.allCases.count
+        let index = ((ordinal % count) + count) % count
         let kind = GameKind.allCases[index]
         let seed = DailyClock.seed("event|\(day)|\(kind.rawValue)")
 
@@ -388,7 +393,7 @@ enum DailyDayStatus: String, Sendable {
     case failed
     /// 일부 게임만 이김.
     case partial
-    /// 다섯 게임을 모두 이김.
+    /// 모든 게임을 이김.
     case cleared
 }
 
