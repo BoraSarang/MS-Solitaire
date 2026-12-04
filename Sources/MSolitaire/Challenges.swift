@@ -597,6 +597,7 @@ enum ChallengeMode: String, Codable, Sendable {
     case collection
     case weekly
     case puzzle
+    case climb
 }
 
 struct ActiveChallenge: Codable, Equatable, Sendable {
@@ -631,6 +632,10 @@ struct ChallengeSummary: Equatable, Sendable {
     var weeklyChestStars: Int = 0
     /// 퍼즐 기준 이동 수. 0이면 퍼즐이 아니다.
     var puzzlePar: Int = 0
+    /// 무한 등반 결과 표시용. nil이면 등반이 아니다.
+    var climbSummary: ClimbSummary? = nil
+    /// 승리 후 결과 패널에서 고를 유물 3개.
+    var climbOffer: [ClimbRelic] = []
 }
 
 struct ActiveChallengeInfo: Equatable, Sendable {
@@ -642,4 +647,6 @@ struct ActiveChallengeInfo: Equatable, Sendable {
     let difficultyTier: Int
     /// 일일 도전에만 붙는 오늘의 변형.
     var twist: DailyTwist? = nil
+    /// 무한 등반 진행 정보. nil이면 등반이 아니다.
+    var climb: ClimbRun? = nil
 }

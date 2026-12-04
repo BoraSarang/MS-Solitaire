@@ -557,6 +557,7 @@ enum GameRank {
 // MARK: - 화면 탭
 
 enum JourneyTab: String, CaseIterable, Identifiable, Sendable {
+    case climb
     case weekly
     case season
     case album
@@ -568,6 +569,7 @@ enum JourneyTab: String, CaseIterable, Identifiable, Sendable {
 
     var icon: String {
         switch self {
+        case .climb: return "figure.stairs"
         case .weekly: return "flag.2.crossed"
         case .season: return "calendar.badge.clock"
         case .album: return "rectangle.stack.fill"

@@ -8,6 +8,7 @@ struct JourneyView: View {
     @Binding var tab: JourneyTab
     @Environment(\.dismiss) private var dismiss
     @Environment(\.snapshotRender) private var snapshotRender
+    @State private var confirmAbandon = false
 
     private let gold = Color(hex: "#B8860B")
 
@@ -34,6 +35,7 @@ struct JourneyView: View {
     private var tabContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             switch tab {
+            case .climb: climbTab
             case .weekly: weeklyTab
             case .season: seasonTab
             case .album: albumTab
@@ -51,6 +53,7 @@ struct JourneyView: View {
     private var sheetHeight: CGFloat {
         let ideal: CGFloat
         switch tab {
+        case .climb: ideal = 560
         case .weekly: ideal = 580
         case .season: ideal = 620
         case .album: ideal = 610
@@ -151,6 +154,301 @@ struct JourneyView: View {
 
     private var retryTab: some View {
         RetryBoard(controller: controller)
+    }
+
+    // MARK: 무한 등반
+
+    private var climbTab: some View {
+        let state = controller.climbState
+        let run = state.run
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(LinearGradient(colors: [Color(hex: "#4E7A4A"),
+                                                      Color(hex: "#1E3520")],
+                                             startPoint: .topLeading,
+                                             endPoint: .bottomTrailing))
+                    Image(systemName: "figure.stairs")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                }
+                .frame(width: 46, height: 46)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        Text(L("climb.title"))
+                            .font(.system(size: 16, weight: .bold))
+                        Text(L("climb.subtitle"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(L("climb.rule"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        recordChip("trophy.fill", LF("climb.best.score", state.record.bestScore))
+                        recordChip("figure.stairs", LF("climb.best.lap", state.record.bestLap))
+                        recordChip("checkmark.circle.fill", LF("climb.best.wins", state.record.bestWins))
+                        recordChip("arrow.triangle.2.circlepath", LF("climb.runs", state.record.totalRuns))
+                    }
+                }
+
+                Spacer(minLength: 6)
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(LinearGradient(colors: [Color(hex: "#4E7A4A").opacity(0.16),
+                                                  Color(hex: "#4E7A4A").opacity(0.04)],
+                                         startPoint: .topLeading,
+                                         endPoint: .bottomTrailing))
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color(hex: "#4E7A4A").opacity(0.35), lineWidth: 1))
+            )
+
+            if let run {
+                climbRunCard(run, choosing: state.isChoosingRelic)
+            } else {
+                HStack(spacing: 10) {
+                    Button {
+                        controller.startClimb(daily: false)
+                    } label: {
+                        climbStartLabel("infinity", L("climb.start.free"), L("climb.start.free.note"))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        controller.startClimb(daily: true)
+                    } label: {
+                        climbStartLabel("calendar", L("climb.start.daily"),
+                                        LF("climb.start.daily.note", controller.today))
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                }
+            }
+
+            if let run {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 6) {
+                        Text(L("climb.relic.shelf"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Text(LF("climb.relic.total", run.relics.count))
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 6) {
+                        ForEach(ClimbRelic.allCases, id: \.self) { relic in
+                            relicTag(relic, count: run.relicCount(relic))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+
+            Text(L("climb.rule.detail"))
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 16)
+        .alert(L("climb.abandon.title"), isPresented: $confirmAbandon) {
+            Button(L("climb.abandon.confirm"), role: .destructive) {
+                controller.abandonClimb()
+            }
+            Button(L("action.cancel"), role: .cancel) {}
+        } message: {
+            Text(L("climb.abandon.body"))
+        }
+    }
+
+    private func recordChip(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .semibold))
+            Text(text)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    private func climbStartLabel(_ icon: String, _ title: String, _ note: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                Text(note)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 42)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color(nsColor: .controlBackgroundColor))
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .stroke(Palette.accent.opacity(0.28), lineWidth: 1))
+        )
+    }
+
+    private func climbRunCard(_ run: ClimbRun, choosing: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Text(LF("climb.stage.chip", run.lap, run.stage + 1))
+                    .font(.system(size: 12, weight: .bold))
+                Text(L(run.kind.titleKey))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                if choosing {
+                    Text(L("climb.status.choosing"))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(gold)
+                        .padding(.horizontal, 7)
+                        .frame(height: 18)
+                        .background(Capsule().fill(gold.opacity(0.13)))
+                } else if run.paused {
+                    Text(L("climb.status.paused"))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .frame(height: 18)
+                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                } else {
+                    Text(L("climb.status.active"))
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color(hex: "#2E7D4F"))
+                        .padding(.horizontal, 7)
+                        .frame(height: 18)
+                        .background(Capsule().fill(Color(hex: "#2E7D4F").opacity(0.12)))
+                }
+                Spacer(minLength: 4)
+                Text(LF("climb.score", run.score))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            }
+
+            HStack(spacing: 12) {
+                HStack(spacing: 3) {
+                    ForEach(0..<max(run.maxLives, run.lives), id: \.self) { index in
+                        Image(systemName: index < run.lives ? "heart.fill" : "heart")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(index < run.lives ? Palette.danger
+                                                               : Color.secondary.opacity(0.4))
+                    }
+                }
+                budgetChip("arrow.uturn.backward", run.stageUndo, run.undoBudget)
+                budgetChip("lightbulb", run.stageHint, run.hintBudget)
+                if run.attempt > 0 {
+                    Text(LF("climb.attempts", run.attempt))
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 8) {
+                if choosing {
+                    Button {
+                        controller.showJourney = false
+                        controller.showWin = true
+                    } label: {
+                        climbActionLabel(L("climb.choose.relic"), prominent: true)
+                    }
+                    .buttonStyle(.plain)
+                } else if run.paused {
+                    Button {
+                        controller.resumeClimb()
+                    } label: {
+                        climbActionLabel(L("climb.resume"), prominent: true)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        controller.pauseClimb()
+                        controller.showJourney = true
+                        controller.journeyTab = .climb
+                    } label: {
+                        climbActionLabel(L("climb.pause"), prominent: false)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    confirmAbandon = true
+                } label: {
+                    climbActionLabel(L("climb.abandon"), prominent: false)
+                }
+                .buttonStyle(.plain)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color(nsColor: .controlBackgroundColor))
+                .overlay(RoundedRectangle(cornerRadius: 10)
+                    .stroke(Palette.accent.opacity(0.22), lineWidth: 1))
+        )
+    }
+
+    private func budgetChip(_ icon: String, _ value: Int, _ max: Int) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 10, weight: .semibold))
+            Text("\(value)/\(max)")
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+        }
+        .foregroundStyle(value > 0 ? Palette.textPrimary : Color.secondary)
+    }
+
+    private func climbActionLabel(_ title: String, prominent: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(prominent ? Palette.darkInk : Color.secondary)
+            .padding(.horizontal, 11)
+            .frame(height: 22)
+            .background(Capsule().fill(prominent ? Palette.accent.opacity(0.9)
+                                                 : Color.secondary.opacity(0.10)))
+    }
+
+    private func relicTag(_ relic: ClimbRelic, count: Int) -> some View {
+        let maxCount: Int = {
+            switch relic {
+            case .lantern: return ClimbRelicEffect.maxLantern
+            case .compass: return ClimbRelicEffect.maxCompass
+            case .charm: return ClimbRelicEffect.maxCharm
+            case .crown: return ClimbRelicEffect.maxCrown
+            case .coin: return ClimbRelicEffect.maxCoin
+            case .mirror: return ClimbRelicEffect.maxMirror
+            }
+        }()
+        return HStack(spacing: 4) {
+            Image(systemName: relic.symbol)
+                .font(.system(size: 9, weight: .semibold))
+            Text(L(relic.titleKey))
+                .font(.system(size: 9, weight: .medium))
+            Text("\(count)/\(maxCount)")
+                .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 7)
+        .frame(height: 21)
+        .background(
+            Capsule().fill(count > 0 ? Palette.accent.opacity(0.13)
+                                      : Color.secondary.opacity(0.07))
+        )
+        .foregroundStyle(count > 0 ? Palette.accent : Color.secondary.opacity(0.7))
+        .help(L(relic.detailKey))
     }
 
     // MARK: 주간 원정대

@@ -384,7 +384,7 @@ func drawCardBackVector(_ ctx: inout GraphicsContext, rect: CGRect, style: Strin
     case "stars":
         drawBackStars(&ctx, x0: x0, y0: y0, x1: x1, y1: y1,
                       line: theme.line, hilite: theme.hilite)
-    case "waves":
+    case "waves", "aurora":
         drawBackWaves(&ctx, x0: x0, y0: y0, x1: x1, y1: y1, color: theme.line)
     default:
         drawBackLattice(&ctx, x0: x0, y0: y0, x1: x1, y1: y1, color: theme.line)
@@ -394,7 +394,7 @@ func drawCardBackVector(_ ctx: inout GraphicsContext, rect: CGRect, style: Strin
     ctx.stroke(Path(roundedRect: inner, cornerRadius: 4), with: .color(theme.hilite), lineWidth: 1)
 
     switch style {
-    case "rays", "waves":
+    case "rays", "waves", "aurora":
         // 1pt 테두리 대신 두 겹 채움으로 경계를 만든다. 얇은 획 경로는
         // 실제 창의 타일 캐시에서 앞면 카드 위로 늦게 합성되어, 카드
         // 한가운데에 테두리만 남는 결함이 있었다. 채움은 순서를 지킨다.

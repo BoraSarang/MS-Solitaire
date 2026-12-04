@@ -568,6 +568,7 @@ enum SelfTest {
         checkPuzzles()
         checkRanks()
         checkJourneyFlow()
+        checkClimbFlow()
         checkChallengePersistence()
         checkAutoPlay()
         checkRestart()
@@ -1507,9 +1508,9 @@ enum SelfTest {
         expect(StarClub.requiredLevel(forBack: "chevron") == 3, "갈매기 뒷면 레벨 3")
         expect(StarClub.requiredLevel(forBack: "stars") == 5, "별 뒷면 레벨 5")
         expect(StarClub.requiredLevel(forBack: "waves") == 7, "물결 뒷면 레벨 7")
-        expect(tableKeys.allSatisfy { StarClub.requiredLevel(forTable: $0) <= StarClub.maxLevel },
+        expect(tableKeys.allSatisfy { StarClub.isUnlocked(table: $0, stars: 1_020) },
                "모든 탁자 해금 가능")
-        expect(backKeys.allSatisfy { StarClub.requiredLevel(forBack: $0) <= StarClub.maxLevel },
+        expect(backKeys.allSatisfy { StarClub.isUnlocked(back: $0, stars: 1_020) },
                "모든 뒷면 해금 가능")
 
         expect(StarClub.titleKey(for: 1) == "club.badge.rookie", "레벨 1 칭호")
@@ -1517,6 +1518,53 @@ enum SelfTest {
         expect(StarClub.titleKey(for: 20) == "club.badge.legend", "레벨 20 칭호")
         expect(StarClub.nextReward(after: 0)?.level == 2, "다음 보상 계산")
         expect(StarClub.nextReward(after: 570) == nil, "최고 레벨 다음 보상 없음")
+
+        // 명예 I–X와 명예의 전당
+        expect(StarClub.honor(for: 569) == 0, "명예 이전")
+        expect(StarClub.honor(for: 570) == 1, "570별 명예 I")
+        expect(StarClub.honor(for: 619) == 1, "명예 I 유지")
+        expect(StarClub.honor(for: 620) == 2, "620별 명예 II")
+        expect(StarClub.honor(for: 1_020) == 10, "1,020별 명예 X")
+        expect(StarClub.honor(for: 9_999) == 10, "명예 상한")
+        expect(StarClub.honorThreshold(1) == 570 && StarClub.honorThreshold(10) == 1_020,
+               "명예 문턱")
+        expect(StarClub.starsToNextHonor(570) == 50, "명예 II까지 별")
+        expect(StarClub.starsToNextHonor(1_020) == 0, "명예 X 다음 없음")
+        expect(abs(StarClub.honorProgress(595) - 0.5) < 0.001, "명예 진행률",
+               "\(StarClub.honorProgress(595))")
+        expect(StarClub.hallTier(for: 1_019) == 0, "전당 이전")
+        expect(StarClub.hallTier(for: 1_020) == 1 && StarClub.hallTier(for: 1_069) == 1,
+               "전당 1등급")
+        expect(StarClub.hallTier(for: 1_070) == 2, "전당 2등급")
+        expect(StarClub.starsToNextHall(1_020) == 50, "전당 다음 등급까지 별")
+        expect(StarClub.honorRoman(1) == "I" && StarClub.honorRoman(10) == "X",
+               "명예 로마 숫자")
+        expect(StarClub.honorRewards.map(\.honor) == [2, 4, 6, 8, 10], "명예 보상 순서")
+        expect(StarClub.honorRewards.allSatisfy {
+            L($0.titleKey) != $0.titleKey && L($0.detailKey) != $0.detailKey
+        }, "명예 보상 번역")
+        expect((1...StarClub.maxHonor).allSatisfy {
+            L(StarClub.honorTitleKey($0)) != StarClub.honorTitleKey($0)
+        }, "명예 칭호 번역")
+        expect(L("club.badge.honor") != "club.badge.honor", "명예 배지 번역")
+
+        expect(tableKeys.contains("royal") && tableKeys.contains("ember"), "명예 탁자 등록")
+        expect(backKeys.contains("laurel") && backKeys.contains("aurora"), "명예 뒷면 등록")
+        expect(tableKeys.allSatisfy { L(tableThemes[$0]?.titleKey ?? "") != ($0 as String) },
+               "탁자 이름 번역")
+        expect(backKeys.allSatisfy { L(backThemes[$0]?.titleKey ?? "") != ($0 as String) },
+               "뒷면 이름 번역")
+
+        expect(StarClub.requiredHonor(forTable: "royal") == 2, "왕실 탁자 명예 II")
+        expect(StarClub.requiredHonor(forTable: "ember") == 6, "불씨 탁자 명예 VI")
+        expect(StarClub.requiredHonor(forBack: "laurel") == 4, "월계관 명예 IV")
+        expect(StarClub.requiredHonor(forBack: "aurora") == 8, "오로라 명예 VIII")
+        expect(!StarClub.isUnlocked(table: "royal", stars: 570), "명예 I 왕실 잠금")
+        expect(StarClub.isUnlocked(table: "royal", stars: 620), "명예 II 왕실 해금")
+        expect(StarClub.isUnlocked(back: "aurora", stars: 920), "명예 VIII 오로라 해금")
+        expect(!StarClub.isUnlocked(back: "aurora", stars: 919), "명예 VII 오로라 잠금")
+        expect(StarClub.nextHonorReward(after: 570)?.honor == 2, "다음 명예 보상")
+        expect(StarClub.nextHonorReward(after: 1_020) == nil, "명예 X 다음 보상 없음")
     }
 
     private static func checkAchievements() {
@@ -1579,10 +1627,13 @@ enum SelfTest {
         expect(!controller.canPlayDaily(day: DailyClock.offset(today, by: 1)),
                "미래 날짜 차단")
         expect(controller.canPlayDaily(day: controller.dailyWindowStart),
-               "지난달 1일 플레이 가능")
+               "두 달 전 1일 플레이 가능")
+        expect(controller.dailyWindowStart ==
+                DailyClock.addMonths(DailyClock.startOfMonth(today), by: -2),
+               "범위 시작은 두 달 전 1일")
         expect(!controller.canPlayDaily(
                 day: DailyClock.offset(controller.dailyWindowStart, by: -1)),
-               "지난달 이전 날짜 차단")
+               "두 달 전 1일 이전 날짜 차단")
 
         controller.startDaily(kind: .klondike, day: day)
         expect(controller.activeChallenge?.mode == .daily, "일일 도전 시작")
@@ -2823,6 +2874,98 @@ enum SelfTest {
                "시즌 보너스 별 반영")
     }
 
+    // MARK: 무한 등반
+    private static func checkClimbFlow() {
+        // 로테이션·난이도
+        expect(ClimbPlan.games.count == 5, "등반: 5게임 로테이션")
+        for stage in 0..<5 {
+            expect(ClimbPlan.kind(lap: 1, stage: stage) == ClimbPlan.games[stage],
+                   "등반: 1랩 \(stage + 1)단계")
+        }
+        expect(ClimbPlan.kind(lap: 2, stage: 0) == .freeCell, "등반: 랩 상승 로테이션")
+        expect(ClimbPlan.lap(forWins: 0) == 1 && ClimbPlan.lap(forWins: 4) == 1
+               && ClimbPlan.lap(forWins: 5) == 2, "등반: 5승마다 랩")
+        expect(ClimbPlan.options(lap: 3, kind: .klondike).klondikeDraw == 3,
+               "등반: 3랩 클론다이크 3장")
+        expect(ClimbPlan.options(lap: 2, kind: .spider).spiderSuits == 2,
+               "등반: 2랩 스파이더 2무늬")
+        expect(ClimbPlan.options(lap: 5, kind: .spider).spiderSuits == 4,
+               "등반: 5랩 스파이더 4무늬")
+
+        // 시드·유물 오퍼
+        let seed = ClimbPlan.seed(runSeed: 7, lap: 1, stage: 0, attempt: 0)
+        expect(seed == ClimbPlan.seed(runSeed: 7, lap: 1, stage: 0, attempt: 0),
+               "등반: 같은 조건 같은 시드")
+        expect(seed != ClimbPlan.seed(runSeed: 7, lap: 1, stage: 0, attempt: 1),
+               "등반: 재시도 시드 분리")
+        expect(ClimbPlan.dailySeed(day: "2026-12-05") == ClimbPlan.dailySeed(day: "2026-12-05"),
+               "등반: 일일 시드 고정")
+        let offer = ClimbPlan.relicOffer(seed: 99)
+        expect(offer.count == ClimbPlan.offerCount, "등반: 유물 3개 제안")
+        expect(Set(offer).count == offer.count, "등반: 유물 중복 없음")
+
+        // 점수
+        expect(ClimbPlan.stageScore(base: 100, seconds: 100, flawless: true,
+                                    lives: 3, lap: 1, relics: []) == 230,
+               "등반: 단계 점수 계산")
+        expect(ClimbPlan.stageScore(base: 100, seconds: 100, flawless: true,
+                                    lives: 3, lap: 1, relics: [.crown, .crown]) == 276,
+               "등반: 왕관 점수 배수")
+        expect(ClimbPlan.stageScore(base: 0, seconds: 400, flawless: false,
+                                    lives: 0, lap: 1, relics: [.coin]) == 20,
+               "등반: 금화 고정 점수")
+
+        // 승리·패배·유물
+        var run = ClimbRun.make(seed: 7)
+        run.applyWin(base: 100, seconds: 100)
+        expect(run.wins == 1 && run.stage == 1 && run.lap == 1 && run.attempt == 0,
+               "등반: 승리 진행")
+        expect(run.score == 230, "등반: 승리 점수 누적")
+        expect(run.stageUndo == run.undoBudget && run.stageHint == run.hintBudget,
+               "등반: 승리 후 예산 회복")
+
+        var losing = ClimbRun.make(seed: 8)
+        losing.applyLoss()
+        expect(losing.lives == 2 && losing.attempt == 1, "등반: 패배 목숨 감소")
+        losing.applyLoss()
+        losing.applyLoss()
+        expect(!losing.active && losing.lives == 0, "등반: 목숨 0 런 종료")
+
+        var mirrored = ClimbRun.make(seed: 9)
+        mirrored.takeRelic(.mirror)
+        mirrored.applyLoss()
+        expect(mirrored.lives == 3 && mirrored.relics.isEmpty && mirrored.attempt == 1,
+               "등반: 거울이 목숨 대신 소모")
+
+        var charming = ClimbRun.make(seed: 10)
+        charming.takeRelic(.charm)
+        expect(charming.maxLives == 4 && charming.lives == 4, "등반: 부적 목숨 증가")
+
+        var undoRun = ClimbRun.make(seed: 11)
+        undoRun.spendUndo()
+        expect(undoRun.stageUndo == 1 && undoRun.usedUndo, "등반: 되돌리기 예산")
+
+        var record = ClimbRecord()
+        record.absorb(run)
+        expect(record.bestScore == run.score && record.bestWins == 1
+               && record.totalRuns == 1, "등반: 기록 반영")
+
+        // 컨트롤러 시작·일시정지·재개·포기
+        let controller = GameController()
+        controller.startClimb(daily: false)
+        expect(controller.isClimbing, "등반: 자유 등반 시작")
+        expect(controller.climbRun?.kind == .klondike, "등반: 첫 단계 클론다이크")
+        controller.pauseClimb()
+        expect(!controller.isClimbing && controller.climbRun?.paused == true,
+               "등반: 일시정지")
+        controller.resumeClimb()
+        expect(controller.isClimbing, "등반: 재개")
+        controller.startClimb(daily: true)
+        expect(controller.climbRun?.daily == controller.today, "등반: 일일 등반 날짜")
+        controller.abandonClimb()
+        expect(controller.climbRun == nil, "등반: 포기")
+    }
+
     private static func checkChallengePersistence() {
         let game = GameFactory.make(kind: .freeCell, seed: 5)
         let saved = SavedGame(snapshot: game.snapshot(), elapsed: 12,
@@ -2865,7 +3008,8 @@ enum SelfTest {
                "빈 achievements.json 허용")
 
         let controller = GameController()
-        let day = DailyClock.offset(DailyClock.todayKey(), by: -2)
+        // 앞선 검사가 이번 달 날짜를 채우므로, 창의 첫날(두 달 전 1일)을 쓴다.
+        let day = controller.dailyWindowStart
         controller.startDaily(kind: .spider, day: day)
         controller.saveNow()
         let restored = GameController()

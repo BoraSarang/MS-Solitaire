@@ -23,7 +23,8 @@ The same difficulty badge appears in the top bar, the game-switch menu, Settings
 Each day every game gets a fixed deal with three goals and three stars. One ranked attempt
 per game is recorded; replays are practice. A separate **Today's Event** rotates the game,
 rules, and title each day. Stars feed the **Star Club**, which unlocks three more tables,
-three more card backs, and 18 badges across 20 levels.
+three more card backs, and 18 badges across 20 levels. Past level 20, every 50 stars raises
+an **Honor rank I–X**, adding royal/ember tables, laurel/aurora card backs, and a Hall of Fame badge.
 
 **Today's extras** sit on top of the daily deal:
 
@@ -111,14 +112,14 @@ with a retry list that keeps today's practice only and clears collections, puzzl
 plus failed/partial status on the calendar, today's header, collection rows, and puzzle tiles,
 all five games playable with base difficulty badges in the top bar, game menu, settings, stats, and help,
 plus difficulty badges (Easy/Normal/Hard/Expert) across collections, daily challenges, and events,
-daily challenges with a date picker (last month through today) that keeps the date you are playing,
+daily challenges with a date picker (the 1st of the month two months ago through today) that keeps the date you are playing,
 a rotating daily event,
 **today's treasure** (three gold-framed cards per game, one star per completed set),
 **today's missions** (three action goals, one star for all three),
 **today's twist** (no undo, no hints, a 12-minute limit, or a clean sheet on daily challenges),
 **adventure** (weekly expedition with two lives and a 1–3 star chest, a six-tier monthly season track,
 a 52-card album, a 15-puzzle par lab, and six game ranks),
-the Star Club (20 levels, 6 tables, 6 card backs, 18 badges),
+the Star Club (20 levels, honor I–X, 8 tables, 8 card backs, 19 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
 restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.

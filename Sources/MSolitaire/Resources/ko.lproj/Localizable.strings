@@ -170,7 +170,7 @@
 "help.tripeaks.title" = "트라이픽스";
 "help.tripeaks.body" = "웨이스트 카드와 한 끗 차이(±1) 나는 카드를 지웁니다. 킹과 에이스는 서로 이어집니다. 스톡은 1패스이며, 연속으로 지울수록 점수가 커집니다.";
 "help.daily.title" = "오늘의 도전과 별 클럽";
-"help.daily.body" = "모든 게임에 목표 3개·별 3개가 붙은 고정 판이 매일 열립니다. 날짜를 눌러 지난달 1일부터 오늘까지 골라 플레이할 수 있고, 달력의 점으로 그날의 승리 진행을 확인합니다. 게임마다 하루 한 번만 순위전으로 기록되고 다시 하면 연습입니다. 오늘의 이벤트는 날짜마다 규칙이 바뀌는 특별 판입니다. 오늘의 판에는 금테 보물 카드 3장, 임무 3개, 변형(취소 금지·힌트 금지·12분 제한·무결점)이 함께 붙어 보너스 별을 줍니다. 모은 별은 별 클럽 레벨이 되어 탁자·카드 뒷면·배지를 열어 줍니다.";
+"help.daily.body" = "모든 게임에 목표 3개·별 3개가 붙은 고정 판이 매일 열립니다. 날짜를 눌러 두 달 전 1일부터 오늘까지 골라 플레이할 수 있고, 달력의 점으로 그날의 승리 진행을 확인합니다. 게임마다 하루 한 번만 순위전으로 기록되고 다시 하면 연습입니다. 오늘의 이벤트는 날짜마다 규칙이 바뀌는 특별 판입니다. 오늘의 판에는 금테 보물 카드 3장, 임무 3개, 변형(취소 금지·힌트 금지·12분 제한·무결점)이 함께 붙어 보너스 별을 줍니다. 모은 별은 별 클럽 레벨이 되어 탁자·카드 뒷면·배지를 열어 줍니다.";
 "help.collections.title" = "컬렉션";
 "help.collections.body" = "게임 컬렉션에는 게임마다 고정된 8판이, 혼합 컬렉션에는 다섯 게임을 섞은 5판이 들어 있습니다. 도전은 몇 번이든 다시 할 수 있고 가장 좋은 기록만 남습니다. 판을 이기면 왕관, 목표를 달성한 만큼 별을 얻습니다. 혼합 컬렉션은 별 클럽 레벨이 오르면 열립니다.";
 "help.auto.title" = "자동 이동과 자동 클리어";
@@ -201,7 +201,7 @@
 "daily.stars.today" = "별";
 "daily.stars.date" = "이 날 별";
 "daily.today" = "오늘";
-"daily.range.note" = "지난달 1일부터 오늘까지 날짜를 골라 플레이할 수 있습니다.";
+"daily.range.note" = "두 달 전 1일부터 오늘까지 날짜를 골라 플레이할 수 있습니다.";
 "daily.calendar.title" = "날짜 선택";
 "daily.calendar.summary" = "승리 %d/5 · 실패 %d · 별 %d";
 "daily.calendar.dayHelp" = "%@ · 승리 %d/5 · 실패 %d · 별 %d";
@@ -242,7 +242,7 @@
 "msg.daily.practice" = "연습 판을 시작합니다.";
 "msg.daily.started" = "오늘의 도전을 시작합니다.";
 "msg.daily.started.past" = "지난 날짜의 도전을 시작합니다.";
-"msg.daily.range" = "지난달 1일부터 오늘까지만 플레이할 수 있습니다.";
+"msg.daily.range" = "두 달 전 1일부터 오늘까지만 플레이할 수 있습니다.";
 "msg.event.already" = "오늘 이벤트는 끝났습니다. 연습으로 시작합니다.";
 "msg.event.already.past" = "이 날짜의 이벤트는 끝났습니다. 연습으로 시작합니다.";
 "msg.event.practice" = "이벤트 연습 판을 시작합니다.";
@@ -279,6 +279,23 @@
 "starclub.unlocked" = "획득";
 "starclub.locked" = "미획득";
 "starclub.note" = "하루 최대 18개의 별을 모을 수 있습니다. 별로 탁자·카드 뒷면·배지가 열립니다.";
+"starclub.honor.short" = "명예";
+"starclub.honor.level" = "명예 %@";
+"starclub.honor.toNext" = "명예 %2$@까지 별 %1$d개";
+"starclub.honor.hall.line" = "명예의 전당 %d등급 · 다음 등급까지 별 %d개";
+"starclub.honor.next.reward" = "다음 보상: %@ (명예 %@)";
+"starclub.honor.rewards" = "명예 보상";
+"starclub.honor.rewards.note" = "명예 II·IV·VI·VIII·X";
+"starclub.honor.title.1" = "명예의 시작";
+"starclub.honor.title.2" = "은빛 별";
+"starclub.honor.title.3" = "황금 별";
+"starclub.honor.title.4" = "월계관";
+"starclub.honor.title.5" = "별의 수호자";
+"starclub.honor.title.6" = "불꽃의 별";
+"starclub.honor.title.7" = "북극성";
+"starclub.honor.title.8" = "오로라";
+"starclub.honor.title.9" = "성좌의 주인";
+"starclub.honor.title.10" = "명예의 전당";
 
 "collection.title" = "컬렉션";
 "collection.subtitle" = "게임별 고정 도전 묶음";
@@ -387,13 +404,18 @@
 "club.badge.gold" = "골드";
 "club.badge.master" = "마스터";
 "club.badge.legend" = "레전드";
+"club.badge.honor" = "명예의 전당";
 
 "theme.wine" = "와인 탁자";
 "theme.ocean" = "바다 탁자";
 "theme.plum" = "자두 탁자";
+"theme.royal" = "왕실 탁자";
+"theme.ember" = "불씨 탁자";
 "back.chevron" = "금빛 갈매기";
 "back.stars" = "한밤의 별";
 "back.waves" = "바다 물결";
+"back.laurel" = "월계관";
+"back.aurora" = "오로라";
 
 /* v0.5 — 오늘의 보물·임무·변형 */
 "treasure.help" = "오늘의 보물: 금테 카드 3장을 파운데이션에 올리거나 판에서 없애면 찾은 것으로 칩니다.";
@@ -460,6 +482,7 @@
 "journey.tab.season" = "시즌";
 "journey.tab.album" = "앨범";
 "journey.tab.puzzles" = "퍼즐";
+"journey.tab.climb" = "등반";
 "weekly.title" = "주간 원정대";
 "weekly.rule" = "다섯 게임 릴레이. 두 번 지면 1단계부터 다시 시작합니다. 다섯 단계를 모두 끝내면 상자를 엽니다.";
 "weekly.note" = "단계마다 고정된 판입니다. 이긴 단계마다 별 1개, 상자는 남은 목숨에 따라 1~3개를 더 줍니다.";
@@ -599,3 +622,58 @@
 
 "retry.context.daily" = "일일 도전";
 "retry.context.event" = "이벤트";
+
+// MARK: 무한 등반
+"climb.title" = "무한 등반";
+"climb.subtitle" = "5게임 릴레이 · 목숨 3";
+"climb.rule" = "이기면 다음 게임 · 5승마다 랩 상승";
+"climb.rule.detail" = "단계를 이기면 다음 게임으로 넘어갑니다. 5승마다 랩이 올라 난이도가 오르고, 목숨 3개를 모두 잃으면 런이 끝납니다. 힌트·되돌리기는 단계마다 정해진 횟수만 쓸 수 있습니다.";
+"climb.start.free" = "자유 등반";
+"climb.start.free.note" = "아무 때나 시작";
+"climb.start.daily" = "오늘의 등반";
+"climb.start.daily.note" = "%@ · 하루 1회";
+"climb.free" = "자유";
+"climb.daily" = "오늘";
+"climb.status.active" = "등반 중";
+"climb.status.paused" = "일시정지";
+"climb.status.choosing" = "유물 선택";
+"climb.resume" = "이어하기";
+"climb.pause" = "일시정지";
+"climb.abandon" = "등반 포기";
+"climb.abandon.title" = "등반을 포기할까요?";
+"climb.abandon.body" = "지금 런의 진행이 사라집니다. 점수와 유물은 기록에 남지 않습니다.";
+"climb.abandon.confirm" = "포기";
+"climb.stage.chip" = "랩 %d · %d단계";
+"climb.stage.title" = "%d단계";
+"climb.lap.chip" = "랩 %d";
+"climb.wins.chip" = "%d승";
+"climb.score" = "점수 %d";
+"climb.attempts" = "재시도 %d";
+"climb.best" = "최고 기록";
+"climb.best.score" = "최고 %d점";
+"climb.best.lap" = "최고 랩 %d";
+"climb.best.wins" = "최다 %d승";
+"climb.runs" = "도전 %d회";
+"climb.relic.shelf" = "유물";
+"climb.relic.total" = "%d개";
+"climb.relic.pick" = "유물 하나를 고르세요";
+"climb.choose.relic" = "유물 선택";
+"climb.skip" = "건너뛰기";
+"climb.back" = "여정으로";
+"climb.relic.lantern.title" = "등불";
+"climb.relic.lantern.detail" = "단계마다 힌트 +1 (최대 2)";
+"climb.relic.compass.title" = "나침반";
+"climb.relic.compass.detail" = "단계마다 되돌리기 +1 (최대 3)";
+"climb.relic.charm.title" = "부적";
+"climb.relic.charm.detail" = "목숨 +1 (최대 2)";
+"climb.relic.crown.title" = "왕관";
+"climb.relic.crown.detail" = "점수 +10% (최대 50%)";
+"climb.relic.coin.title" = "금화";
+"climb.relic.coin.detail" = "단계 승리마다 +20점 (최대 100)";
+"climb.relic.mirror.title" = "거울";
+"climb.relic.mirror.detail" = "패배 1회를 목숨 대신 막음 (최대 3)";
+"msg.climb.started" = "무한 등반 시작";
+"msg.climb.daily" = "오늘의 등반 시작";
+"msg.climb.relic" = "유물을 고르세요";
+"msg.climb.nohint" = "이번 단계의 힌트를 모두 썼습니다";
+"msg.climb.noundo" = "이번 단계의 되돌리기를 모두 썼습니다";

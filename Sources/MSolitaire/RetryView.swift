@@ -426,6 +426,7 @@ struct RetryRow: View {
         case .collection: return "square.stack.3d.up"
         case .weekly: return "flag.2.crossed"
         case .puzzle: return "puzzlepiece.extension"
+        case .climb: return "figure.stairs"
         }
     }
 
@@ -436,6 +437,7 @@ struct RetryRow: View {
         case .collection: return Color(hex: "#C9A227")
         case .weekly: return Color(hex: "#3D6B9E")
         case .puzzle: return Color(hex: "#5E4A8C")
+        case .climb: return Color(hex: "#B07A3C")
         }
     }
 
