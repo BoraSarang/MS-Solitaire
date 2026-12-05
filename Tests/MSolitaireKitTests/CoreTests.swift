@@ -183,6 +183,29 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(game.canDealStock)
     }
 
+    func testSpiderStockLockedForeverEndsGame() {
+        let game = Spider(seed: 123, options: .standard)
+        clear(game)
+        put(game, .stock, 0, (0..<10).map { _ in card(.ace, .spades, up: false) })
+        put(game, .tableau, 0, [card(.nine, .spades)])
+        put(game, .tableau, 1, [card(.eight, .spades)])
+        // 탁자 2장으로는 10열을 모두 채울 수 없으므로 스톡 10장은 영구히 잠긴다.
+        XCTAssertTrue(game.isStockLockedForever)
+        XCTAssertEqual(game.hint()?.action.rawValue, "none")
+        game.refreshStatus()
+        XCTAssertEqual(game.status, .lost)
+    }
+
+    func testSpiderStockReachableWithTenTableauCards() {
+        let game = Spider(seed: 123, options: .standard)
+        clear(game)
+        put(game, .stock, 0, (0..<10).map { _ in card(.ace, .spades, up: false) })
+        for i in 0..<10 {
+            put(game, .tableau, i, [card(.nine, .spades)])
+        }
+        XCTAssertFalse(game.isStockLockedForever)
+    }
+
     func testSpiderCompletedSet() {
         let game = Spider(seed: 123, options: .standard)
         clear(game)
