@@ -1973,6 +1973,8 @@ final class GameController: ObservableObject {
         case .freeCell:
             return (0..<8).map { PileID(.tableau, $0) }
                 + (0..<4).map { PileID(.freeCell, $0) }
+        case .yukon:
+            return (0..<7).map { PileID(.tableau, $0) }
         default:
             return []
         }
@@ -1999,7 +2001,12 @@ final class GameController: ObservableObject {
 
     /// 안전한 카드만 파운데이션으로 자동 이동한다(한 번에 묶어 실행 취소 1회).
     func autoMoveSafeCards() {
-        guard game.status == .playing, !autoFoundationSources().isEmpty else { return }
+        guard game.status == .playing else { return }
+        if kind == .golf {
+            autoMoveForcedGolf()
+            return
+        }
+        guard !autoFoundationSources().isEmpty else { return }
         let before = game.snapshot()
         var movedAny = false
         var guardCount = 0
@@ -2031,18 +2038,130 @@ final class GameController: ObservableObject {
         }
     }
 
+    /// 골프: 스톡이 비었고 합법적인 카드 이동이 하나뿐일 때 자동으로 둔다.
+    private func autoMoveForcedGolf() {
+        guard game.count(PileID(.stock, 0)) == 0 else { return }
+        let before = game.snapshot()
+        let waste = PileID(.waste, 0)
+        var movedAny = false
+        var guardCount = 0
+        while guardCount < 40 && game.status == .playing {
+            guardCount += 1
+            guard let top = game.topCard(waste) else { break }
+            var choices: [Int] = []
+            for column in 0..<Golf.columns {
+                let id = PileID(.tableau, column)
+                guard let card = game.topCard(id),
+                      abs(card.rank.rawValue - top.rank.rawValue) == 1 else { continue }
+                choices.append(column)
+            }
+            guard choices.count == 1, let column = choices.first else { break }
+            let source = PileID(.tableau, column)
+            guard game.performMove(from: source, at: game.count(source) - 1, to: waste) else {
+                break
+            }
+            movedAny = true
+        }
+        if movedAny {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+        }
+    }
+
     /// 파운데이션으로만 끝까지 올릴 수 있으면(=이미 이긴 판) 한 번에 클리어한다.
     func autoFinishIfPossible() {
-        guard game.status == .playing, !autoFoundationSources().isEmpty else { return }
-        let probe = GameFactory.make(kind: kind, seed: game.seed, options: game.options)
+        guard game.status == .playing else { return }
+        switch kind {
+        case .yukon:
+            autoFinishYukon()
+        case .golf:
+            autoFinishGolf()
+        default:
+            guard !autoFoundationSources().isEmpty else { return }
+            let probe = GameFactory.make(kind: kind, seed: game.seed, options: game.options)
+            probe.restore(game.snapshot())
+            guard drainFoundations(probe) && probe.status == .won else { return }
+
+            let before = game.snapshot()
+            if drainFoundations(game) {
+                undoStack.append(before)
+                trimUndo()
+                SoundPlayer.shared.play(.place)
+            }
+        }
+    }
+
+    /// 유콘: 전 카드가 앞면인 종반이면 승리 수순을 탐색해 한 번에 적용한다.
+    /// 탐색하지 못하면 파운데이션 배출만 시도한다.
+    private func autoFinishYukon() {
+        let remaining = (0..<Yukon.columns).reduce(0) {
+            $0 + game.count(PileID(.tableau, $1))
+        }
+        if remaining <= 26, let moves = YukonFinisher.finishMoves(game), !moves.isEmpty {
+            let before = game.snapshot()
+            var applied = true
+            for move in moves {
+                let ok: Bool
+                switch move {
+                case .toFoundation(let column, let index):
+                    ok = applyYukonFoundation(column: column, index: index)
+                case .toColumn(let from, let index, let to):
+                    ok = game.performMove(from: PileID(.tableau, from), at: index,
+                                          to: PileID(.tableau, to))
+                }
+                if !ok { applied = false; break }
+            }
+            if applied && game.status == .won {
+                undoStack.append(before)
+                trimUndo()
+                SoundPlayer.shared.play(.place)
+            } else {
+                game.restore(before)
+            }
+            return
+        }
+
+        let probe = GameFactory.make(kind: .yukon, seed: game.seed, options: game.options)
         probe.restore(game.snapshot())
         guard drainFoundations(probe) && probe.status == .won else { return }
-
         let before = game.snapshot()
         if drainFoundations(game) {
             undoStack.append(before)
             trimUndo()
             SoundPlayer.shared.play(.place)
+        }
+    }
+
+    private func applyYukonFoundation(column: Int, index: Int) -> Bool {
+        for f in 0..<4 {
+            if game.performMove(from: PileID(.tableau, column), at: index,
+                                to: PileID(.foundation, f)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// 골프: 남은 열을 모두 걷어낼 순서가 있으면 한 번에 클리어한다.
+    private func autoFinishGolf() {
+        guard let order = GolfFinisher.clearOrder(game), !order.isEmpty else { return }
+        let before = game.snapshot()
+        let waste = PileID(.waste, 0)
+        var applied = true
+        for column in order {
+            let source = PileID(.tableau, column)
+            guard game.performMove(from: source, at: game.count(source) - 1, to: waste) else {
+                applied = false
+                break
+            }
+        }
+        if applied && game.status == .won {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+        } else {
+            game.restore(before)
         }
     }
 

@@ -68,8 +68,10 @@ Weekly, season, album, and puzzle stars all count toward the Star Club.
 ## Quality of Life
 
 Restart the same deal without reshuffling (⌘R), return straight to the collection or daily list you
-came from, auto-move safe cards to the foundations, and auto-clear a deal when foundation moves alone
-can win it. Both auto options are on by default and can be turned off in **Settings > Play**.
+came from, auto-move safe cards to the foundations, and auto-clear a winnable endgame. Yukon also
+rearranges tableau cards to finish; Golf collects forced cards when the stock is empty and chains the
+waste when the remaining columns can all be cleared. Both auto options are on by default and can be
+turned off in **Settings > Play**.
 
 ## Build
 

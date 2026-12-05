@@ -2177,6 +2177,79 @@ enum SelfTest {
         expect(closer.game.status == .won, "이길 수 있는 판 자동 클리어")
         expect(closer.game.topCard(PileID(.foundation, 3))?.rank == .king,
                "자동 클리어가 마지막 카드까지 올림")
+
+        // 유콘도 안전한 카드를 파운데이션으로 자동 이동한다.
+        let yukonMover = GameController()
+        yukonMover.newGame(kind: .yukon)
+        clear(yukonMover.game)
+        for (index, suit) in [Suit.hearts, .spades, .clubs].enumerated() {
+            put(yukonMover.game, .foundation, index,
+                Rank.allCases.prefix(4).map { card($0, suit) })
+        }
+        put(yukonMover.game, .tableau, 0, [card(.five, .hearts)])
+        yukonMover.bump()
+        yukonMover.autoMoveSafeCards()
+        expect(yukonMover.game.topCard(PileID(.foundation, 0))?.rank == .five,
+               "유콘 안전 카드 자동 이동")
+
+        // 유콘은 열 재배치가 필요한 종반도 자동 완성한다.
+        let yukonCloser = GameController()
+        yukonCloser.newGame(kind: .yukon)
+        clear(yukonCloser.game)
+        for (index, suit) in Suit.allCases.enumerated() {
+            put(yukonCloser.game, .foundation, index,
+                Rank.allCases.prefix(9).map { card($0, suit) })
+        }
+        for column in 0..<4 {
+            let suit = Suit.allCases[column]
+            let kingSuit = Suit.allCases[(column + 2) % 4]
+            put(yukonCloser.game, .tableau, column,
+                [card(.queen, suit), card(.jack, suit),
+                 card(.ten, suit), card(.king, kingSuit)])
+        }
+        yukonCloser.bump()
+        yukonCloser.autoFinishIfPossible()
+        expect(yukonCloser.game.status == .won, "유콘 종반 자동 완성")
+
+        // 골프는 스톡이 비고 둘 곳이 하나뿐일 때 자동으로 걷어낸다.
+        let golfer = GameController()
+        golfer.newGame(kind: .golf)
+        clear(golfer.game)
+        put(golfer.game, .waste, 0, [card(.five, .hearts)])
+        put(golfer.game, .tableau, 0, [card(.six, .spades)])
+        put(golfer.game, .tableau, 1, [card(.nine, .clubs)])
+        put(golfer.game, .tableau, 2, [card(.king, .diamonds)])
+        golfer.bump()
+        golfer.autoMoveSafeCards()
+        expect(golfer.game.topCard(PileID(.waste, 0))?.rank == .six,
+               "골프 외길 자동 이동")
+        expect(golfer.game.pile(PileID(.tableau, 0)).isEmpty,
+               "골프 자동 이동 후 원래 열 비움")
+
+        // 선택지가 둘 이상이면 사용자 몫으로 남긴다.
+        let golferChoice = GameController()
+        golferChoice.newGame(kind: .golf)
+        clear(golferChoice.game)
+        put(golferChoice.game, .waste, 0, [card(.five, .hearts)])
+        put(golferChoice.game, .tableau, 0, [card(.six, .spades)])
+        put(golferChoice.game, .tableau, 1, [card(.four, .clubs)])
+        golferChoice.bump()
+        golferChoice.autoMoveSafeCards()
+        expect(golferChoice.game.pile(PileID(.tableau, 0)).count == 1
+               && golferChoice.game.pile(PileID(.tableau, 1)).count == 1,
+               "골프 선택지 둘이면 자동 이동 안 함")
+
+        // 골프 종반은 웨이스트 연결 순서를 찾아 자동 완성한다.
+        let golfCloser = GameController()
+        golfCloser.newGame(kind: .golf)
+        clear(golfCloser.game)
+        put(golfCloser.game, .waste, 0, [card(.five, .hearts)])
+        put(golfCloser.game, .tableau, 0,
+            [card(.seven, .spades), card(.six, .spades)])
+        put(golfCloser.game, .tableau, 1, [card(.eight, .clubs)])
+        golfCloser.bump()
+        golfCloser.autoFinishIfPossible()
+        expect(golfCloser.game.status == .won, "골프 종반 자동 완성")
     }
 
     private static func checkClock() {

@@ -87,6 +87,13 @@ public final class Golf: BaseGame {
         return true
     }
 
+    public override func autoMoveTarget(from id: PileID, at index: Int) -> PileID? {
+        let waste = PileID(.waste, 0)
+        guard let run = movableRun(from: id, at: index),
+              canDrop(run, from: id, to: waste) else { return nil }
+        return waste
+    }
+
     public override func hint() -> Hint? {
         let waste = PileID(.waste, 0)
         guard let top = topCard(waste) else { return Hint(action: .none) }

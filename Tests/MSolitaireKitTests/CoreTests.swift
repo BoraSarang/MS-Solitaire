@@ -507,6 +507,90 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(game.status, .won)
     }
 
+    // MARK: 자동 완성
+
+    func testYukonFinisherFindsTableauRearrangement() {
+        let game = Yukon(seed: 1, options: .standard)
+        clear(game)
+        let deck = Deck.make()
+        for suit in Suit.allCases {
+            let nine = deck.filter { $0.suit == suit && $0.rank.rawValue <= 9 }
+                .sorted { $0.rank.rawValue < $1.rank.rawValue }
+            put(game, .foundation, suit.rawValue, nine)
+        }
+        // 각 열의 10·J·Q를 K가 가린다. K를 빈 열로 옮겨야 기초로 올릴 수 있다.
+        put(game, .tableau, 0, [card(.queen, .spades), card(.jack, .spades),
+                                card(.ten, .spades), card(.king, .hearts)])
+        put(game, .tableau, 1, [card(.queen, .hearts), card(.jack, .hearts),
+                                card(.ten, .hearts), card(.king, .clubs)])
+        put(game, .tableau, 2, [card(.queen, .diamonds), card(.jack, .diamonds),
+                                card(.ten, .diamonds), card(.king, .diamonds)])
+        put(game, .tableau, 3, [card(.queen, .clubs), card(.jack, .clubs),
+                                card(.ten, .clubs), card(.king, .spades)])
+        XCTAssertEqual(game.piles.reduce(0) { $0 + $1.cards.count }, 52)
+
+        guard let moves = YukonFinisher.finishMoves(game) else {
+            return XCTFail("유콘 종반 수순을 찾지 못함")
+        }
+        XCTAssertFalse(moves.isEmpty)
+        for move in moves {
+            switch move {
+            case .toFoundation(let column, let index):
+                var moved = false
+                for f in 0..<4 where game.canDrop([game.pile(PileID(.tableau, column))[index]],
+                                                  from: PileID(.tableau, column),
+                                                  to: PileID(.foundation, f)) {
+                    if game.performMove(from: PileID(.tableau, column), at: index,
+                                        to: PileID(.foundation, f)) {
+                        moved = true
+                        break
+                    }
+                }
+                XCTAssertTrue(moved, "유콘 완성 수순 적용")
+            case .toColumn(let from, let index, let to):
+                XCTAssertTrue(game.performMove(from: PileID(.tableau, from), at: index,
+                                               to: PileID(.tableau, to)),
+                              "유콘 완성 수순 적용")
+            }
+            if game.status == .won { break }
+        }
+        XCTAssertEqual(game.status, .won)
+    }
+
+    func testYukonFinisherNeedsAllFaceUp() {
+        let game = Yukon(seed: 1, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.king, .spades, up: false)])
+        XCTAssertNil(YukonFinisher.finishMoves(game))
+    }
+
+    func testGolfFinisherClearsChain() {
+        let game = Golf(seed: 1, options: .standard)
+        clear(game)
+        put(game, .waste, 0, [card(.five, .hearts)])
+        put(game, .tableau, 0, [card(.seven, .spades), card(.six, .spades)])
+        put(game, .tableau, 1, [card(.eight, .clubs)])
+        guard let order = GolfFinisher.clearOrder(game) else {
+            return XCTFail("골프 종반 수순을 찾지 못함")
+        }
+        XCTAssertEqual(order, [0, 0, 1])
+        for column in order {
+            let id = PileID(.tableau, column)
+            XCTAssertTrue(game.performMove(from: id, at: game.count(id) - 1,
+                                           to: PileID(.waste, 0)))
+        }
+        XCTAssertEqual(game.status, .won)
+    }
+
+    func testGolfFinisherRejectsDeadEnd() {
+        let game = Golf(seed: 1, options: .standard)
+        clear(game)
+        put(game, .waste, 0, [card(.five, .hearts)])
+        put(game, .tableau, 0, [card(.nine, .spades)])
+        put(game, .tableau, 1, [card(.king, .clubs)])
+        XCTAssertNil(GolfFinisher.clearOrder(game))
+    }
+
     // MARK: 힌트
 
     func testKlondikeHintSkipsImmediateReverse() {

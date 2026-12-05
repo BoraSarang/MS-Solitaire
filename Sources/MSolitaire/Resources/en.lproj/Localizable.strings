@@ -113,9 +113,9 @@
 "settings.suit.four" = "Four suits";
 "settings.note" = "Difficulty changes apply to the next deal.";
 "settings.play" = "Play";
-"settings.automove" = "Auto-move to foundations";
+"settings.automove" = "Auto-move";
 "settings.autofinish" = "Auto-clear when the deal is won";
-"settings.play.note" = "Auto-move sends only safe cards (aces, 2s, and cards no longer needed) to the foundations. Auto-clear finishes the deal automatically when foundation moves alone can win it.";
+"settings.play.note" = "Auto-move sends safe cards to the foundations in Klondike, FreeCell, and Yukon. In Golf it collects the only legal card when the stock is empty. Auto-clear finishes a winnable endgame (rearranging tableau cards in Yukon; chaining waste moves in Golf) automatically.";
 "settings.appearance" = "Appearance";
 "settings.table" = "Table";
 "settings.cardback" = "Card back";
@@ -182,7 +182,7 @@
 "help.collections.title" = "Collections";
 "help.collections.body" = "Each game collection holds eight fixed deals, and each mixed collection holds five deals across all games. Challenges are replayable and keep your best result: beat a deal for its crown, and every goal you meet adds a star. Mixed collections unlock as your Star Club level rises.";
 "help.auto.title" = "Auto-move & auto-clear";
-"help.auto.body" = "Both are on by default in Settings > Play. Auto-move only sends safe cards to the foundations. Auto-clear finishes the deal automatically when foundation moves alone can win it.";
+"help.auto.body" = "Both are on by default in Settings > Play. Auto-move sends safe cards to the foundations in Klondike, FreeCell, and Yukon, and in Golf it collects the only legal card when the stock is empty. Auto-clear finishes a winnable endgame (including tableau rearrangements in Yukon and waste chains in Golf) automatically.";
 "help.adventure.title" = "Adventure: weekly, season, album, puzzles";
 "help.adventure.body" = "The weekly expedition is a five-stage relay across all games with two lives; win every stage to open a chest worth 1–3 stars. Each month's daily and weekly stars earn season XP for claimable bonus stars. Every win unlocks one card in the 52-card album. The puzzle lab replays fixed deals with a par move count.";
 "help.shortcuts" = "⌘1–⌘5 switch games · ⌘N new game · ⌘R restart deal · ⌘Z undo · ⇧⌘H hint · ⌘D daily · ⇧⌘S Star Club · ⌘J adventure · ⇧⌘C collections";

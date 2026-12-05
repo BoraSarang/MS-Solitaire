@@ -2,10 +2,10 @@
 > 정리 기준 2026-11-04. 남은 일은 여기 한 곳에만 모은다.
 
 ## ⓪ 다음 세션 시작점
-- **상태**: **v0.8.0 Golf·Yukon 완료** (설치본 0.8.0(36)) — 2026-12-05
+- **상태**: **v0.8.1 Golf·Yukon 자동 이동·자동 완성** (설치본 0.8.0(36), 패키징 대기) — 2026-12-05
 - **기준**: main 체크아웃 `/Users/lee/Documents/Apps/MS-Solitaire-09` · 설정 `~/Library/Application Support/MS-Solitaire/`
-- **검증 명령**: `./build.sh test` (규칙 43 + 자체 검사 982) · `./build.sh shots` · `./build.sh bench`
-- **바로 할 일**: 실제 창에서 게임 선택의 Golf·Yukon 규칙·점수·힌트와 일일 7게임 막대 확인.
+- **검증 명령**: `./build.sh test` (규칙 47 + 자체 검사 988) · `./build.sh shots` · `./build.sh bench`
+- **바로 할 일**: 실제 창에서 Golf 외길 자동 이동·종반 자동 완성과 Yukon 안전 카드 자동 이동·열 재배치 자동 완성 확인.
 
 ## ① 진행 중 (v0.6·v0.7 — 주간·수집)
 - [x] **v0.7.22 무한 등반** — 5게임 로테이션·5승마다 랩·랩별 난이도·유물 6종·목숨 3·일일 등반·기록·등반 탭
@@ -39,6 +39,7 @@
 - [ ] 실제 창에서 10월 30일 도전 중 상단 바·배너·⌘D 날짜 유지 확인 (v0.4.7부터 대기)
 
 ## ② 완료
+- [x] **v0.8.1 Golf·Yukon 자동 이동·자동 완성** — 유콘 안전 카드 파운데이션 이동 + `YukonFinisher` 열 재배치 DFS · 골프 외길 자동 이동 + `GolfFinisher` 웨이스트 연결 탐색 · 설정·도움말 문구 · 검사 47/988
 - [x] **v0.8.0 Golf·Yukon** — 새 판 2종 엔진·화면·힌트·솔버(Golf)·일일/이벤트 7게임 확장·검사 43/982
 - [x] **T-001 프로젝트 부트스트랩** — Package.swift·build.sh·AGENTS.local.md·docs(PLAN/DESIGN/TODO)·i18n 리소스·.gitignore
 - [x] **T-002 규칙 엔진** — 카드/덱/시드, 공통 Pile 모델, 5게임 규칙, 스냅숏·Undo
