@@ -40,6 +40,13 @@ public final class Spider: BaseGame {
         !isEmpty(stockID) && tableauIDs.allSatisfy { !isEmpty($0) }
     }
 
+    /// 스톡이 남았는데 탁자 카드가 10장 미만이면 빈 열을 영구히 채울 수 없어
+    /// 스톡을 다시 배분할 수 없다. 카드는 만들 수 없으므로 이 판은 끝이다.
+    public var isStockLockedForever: Bool {
+        !isEmpty(stockID)
+            && tableauIDs.reduce(0) { $0 + pile($1).count } < tableauIDs.count
+    }
+
     public override func drawFromStock() {
         guard status == .playing, canDealStock else { return }
         lastMove = nil
@@ -147,6 +154,8 @@ public final class Spider: BaseGame {
     // MARK: 힌트
 
     public override func hint() -> Hint? {
+        // 스톡이 영구히 잠긴 판에서는 의미 없는 수를 권하지 않는다.
+        if isStockLockedForever { return Hint(action: .none) }
         var candidates: [HintCandidate] = []
 
         for t in tableauIDs {
@@ -198,6 +207,6 @@ public final class Spider: BaseGame {
 
     public override func refreshStatus() {
         guard status == .playing else { return }
-        if !hasAnyMove() { status = .lost }
+        if isStockLockedForever || !hasAnyMove() { status = .lost }
     }
 }
