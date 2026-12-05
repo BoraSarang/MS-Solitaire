@@ -42,8 +42,43 @@ struct StarReward: Equatable, Sendable, Identifiable {
     }
 }
 
+/// 별 클럽 20레벨 이후의 명예 단계 보상. 레벨 대신 명예 단계(II·IV·VI·VIII·X)로 연다.
+struct HonorReward: Equatable, Sendable, Identifiable {
+    let honor: Int
+    let kind: StarRewardKind
+
+    var id: Int { honor }
+
+    var titleKey: String {
+        switch kind {
+        case .table(let key): return tableThemes[key]?.titleKey ?? key
+        case .back(let key): return backThemes[key]?.titleKey ?? key
+        case .badge(let key): return key
+        }
+    }
+
+    var detailKey: String {
+        switch kind {
+        case .table: return "starclub.reward.table"
+        case .back: return "starclub.reward.back"
+        case .badge: return "starclub.reward.badge"
+        }
+    }
+
+    var icon: String {
+        switch kind {
+        case .table: return "square.grid.2x2.fill"
+        case .back: return "rectangle.portrait.fill"
+        case .badge: return "rosette"
+        }
+    }
+}
+
 enum StarClub {
     static let maxLevel = 20
+    /// 명예 단계 폭. 명예 I은 Lv.20과 같은 570별에서 시작하고, 이후 50별마다 오른다.
+    static let honorStep = 50
+    static let maxHonor = 10
 
     /// 레벨 N에 필요한 누적 별. Lv.2=3, Lv.3=9, Lv.4=18 …
     static func threshold(_ level: Int) -> Int {
@@ -81,6 +116,71 @@ enum StarClub {
         return max(0, threshold(level + 1) - stars)
     }
 
+    // MARK: 명예
+
+    /// 명예 I의 기준 별. Lv.20 도달과 동시에 명예 I이 열린다.
+    static var honorBase: Int { threshold(maxLevel) }
+
+    /// 0 = 아직 명예 없음, 1...10 = 명예 I...X. 이후는 X에서 멈춘다.
+    static func honor(for stars: Int) -> Int {
+        guard stars >= honorBase else { return 0 }
+        return min(maxHonor, 1 + (stars - honorBase) / honorStep)
+    }
+
+    /// 명예 N에 필요한 누적 별. 명예 I=570, II=620, … X=1,020.
+    static func honorThreshold(_ honor: Int) -> Int {
+        guard honor > 0 else { return honorBase }
+        return honorBase + honorStep * (honor - 1)
+    }
+
+    static func honorProgress(_ stars: Int) -> Double {
+        let honor = honor(for: stars)
+        guard honor > 0 else {
+            return min(1, Double(stars) / Double(honorBase))
+        }
+        guard honor < maxHonor else { return 1 }
+        let into = max(0, stars - honorThreshold(honor))
+        return min(1, Double(into) / Double(honorStep))
+    }
+
+    static func starsToNextHonor(_ stars: Int) -> Int {
+        let honor = honor(for: stars)
+        guard honor > 0, honor < maxHonor else {
+            return honor == 0 ? max(0, honorBase - stars) : 0
+        }
+        return max(0, honorThreshold(honor + 1) - stars)
+    }
+
+    /// 명예 X 이후 명예의 전당 등급. 1,020별에 1등급, 이후 50별마다 +1.
+    static func hallTier(for stars: Int) -> Int {
+        guard honor(for: stars) >= maxHonor else { return 0 }
+        return 1 + max(0, stars - honorThreshold(maxHonor)) / honorStep
+    }
+
+    /// 다음 전당 등급까지의 진행률.
+    static func hallProgress(_ stars: Int) -> Double {
+        guard hallTier(for: stars) > 0 else { return 0 }
+        let into = max(0, stars - honorThreshold(maxHonor)) % honorStep
+        return Double(into) / Double(honorStep)
+    }
+
+    static func starsToNextHall(_ stars: Int) -> Int {
+        guard hallTier(for: stars) > 0 else { return 0 }
+        let into = max(0, stars - honorThreshold(maxHonor)) % honorStep
+        return honorStep - into
+    }
+
+    static func honorRoman(_ honor: Int) -> String {
+        let romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+        guard honor >= 1, honor <= romans.count else { return "\(honor)" }
+        return romans[honor - 1]
+    }
+
+    static func honorTitleKey(_ honor: Int) -> String {
+        guard honor >= 1, honor <= maxHonor else { return "starclub.honor.title.1" }
+        return "starclub.honor.title.\(honor)"
+    }
+
     static let rewards: [StarReward] = [
         StarReward(level: 1, kind: .badge("club.badge.rookie")),
         StarReward(level: 2, kind: .table("wine")),
@@ -103,6 +203,50 @@ enum StarClub {
     static func nextReward(after stars: Int) -> StarReward? {
         let level = level(for: stars)
         return rewards.first { $0.level > level }
+    }
+
+    /// 명예 II·IV·VI·VIII·X에서 열리는 보상. 명예의 전당 이후에는 새 보상이 없다.
+    static let honorRewards: [HonorReward] = [
+        HonorReward(honor: 2, kind: .table("royal")),
+        HonorReward(honor: 4, kind: .back("laurel")),
+        HonorReward(honor: 6, kind: .table("ember")),
+        HonorReward(honor: 8, kind: .back("aurora")),
+        HonorReward(honor: 10, kind: .badge("club.badge.honor")),
+    ]
+
+    static func nextHonorReward(after stars: Int) -> HonorReward? {
+        let honor = honor(for: stars)
+        return honorRewards.first { $0.honor > honor }
+    }
+
+    /// 명예 전용 탁자·뒷면의 해금 단계. 일반 보상이면 nil.
+    static func requiredHonor(forTable key: String) -> Int? {
+        for reward in honorRewards {
+            if case .table(let table) = reward.kind, table == key { return reward.honor }
+        }
+        return nil
+    }
+
+    static func requiredHonor(forBack key: String) -> Int? {
+        for reward in honorRewards {
+            if case .back(let back) = reward.kind, back == key { return reward.honor }
+        }
+        return nil
+    }
+
+    /// 별 클럽 레벨과 명예 단계를 함께 보는 해금 판정.
+    static func isUnlocked(table key: String, stars: Int) -> Bool {
+        if let honor = requiredHonor(forTable: key) {
+            return Self.honor(for: stars) >= honor
+        }
+        return level(for: stars) >= requiredLevel(forTable: key)
+    }
+
+    static func isUnlocked(back key: String, stars: Int) -> Bool {
+        if let honor = requiredHonor(forBack: key) {
+            return Self.honor(for: stars) >= honor
+        }
+        return level(for: stars) >= requiredLevel(forBack: key)
     }
 
     static func requiredLevel(forTable key: String) -> Int {
@@ -173,7 +317,7 @@ enum AchievementID: String, CaseIterable, Sendable {
         case .wins10: return 10
         case .wins50: return 50
         case .wins100: return 100
-        case .winAll: return 5
+        case .winAll: return GameKind.allCases.count
         case .dailyStreak3: return 3
         case .dailyStreak7: return 7
         case .eventBadge5: return 5

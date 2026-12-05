@@ -14,17 +14,20 @@ struct StarClubView: View {
     private var stars: Int { controller.totalStars }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            levelCard
-            rewardsSection
-            badgesSection
-            Text(L("starclub.note"))
-                .font(.system(size: 10))
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 0)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                levelCard
+                rewardsSection
+                honorSection
+                badgesSection
+                Text(L("starclub.note"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(22)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(22)
         .frame(width: 800, height: 670)
         .background(Color(nsColor: .windowBackgroundColor))
     }
@@ -72,8 +75,12 @@ struct StarClubView: View {
     // MARK: 레벨
 
     private var levelCard: some View {
-        let progress = StarClub.progress(stars)
-        let toNext = StarClub.starsToNext(stars)
+        let honor = StarClub.honor(for: stars)
+        let isHonor = honor > 0
+        let maxHonor = honor >= StarClub.maxHonor
+        let progress = isHonor
+            ? (maxHonor ? StarClub.hallProgress(stars) : StarClub.honorProgress(stars))
+            : StarClub.progress(stars)
 
         return HStack(spacing: 18) {
             ZStack {
@@ -82,12 +89,12 @@ struct StarClubView: View {
                                          startPoint: .top, endPoint: .bottom))
                     .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 1))
                 VStack(spacing: -1) {
-                    Text("LV")
-                        .font(.system(size: 8, weight: .bold))
-                        .tracking(1)
+                    Text(isHonor ? L("starclub.honor.short").uppercased() : "LV")
+                        .font(.system(size: isHonor ? 7 : 8, weight: .bold))
+                        .tracking(isHonor ? 0.4 : 1)
                         .foregroundStyle(ink.opacity(0.65))
-                    Text("\(level)")
-                        .font(.system(size: 26, weight: .heavy, design: .rounded))
+                    Text(isHonor ? StarClub.honorRoman(honor) : "\(level)")
+                        .font(.system(size: isHonor ? 22 : 26, weight: .heavy, design: .rounded))
                         .foregroundStyle(ink)
                 }
             }
@@ -95,10 +102,12 @@ struct StarClubView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    Text(LF("starclub.level", level))
+                    Text(isHonor ? LF("starclub.honor.level", StarClub.honorRoman(honor))
+                                 : LF("starclub.level", level))
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(Palette.textPrimary)
-                    Text(L(StarClub.titleKey(for: level)))
+                    Text(L(isHonor ? StarClub.honorTitleKey(honor)
+                                   : StarClub.titleKey(for: level)))
                         .font(.system(size: 9, weight: .bold))
                         .tracking(0.5)
                         .foregroundStyle(ink)
@@ -120,15 +129,34 @@ struct StarClubView: View {
                 .frame(height: 6)
 
                 HStack(spacing: 6) {
-                    Text(toNext > 0 ? LF("starclub.toNext", toNext, level + 1)
-                                    : L("starclub.max"))
-                        .font(.system(size: 10))
-                        .foregroundStyle(Palette.textDim)
-                    if let reward = StarClub.nextReward(after: stars) {
+                    if honor == 0 {
+                        Text(LF("starclub.toNext", StarClub.starsToNext(stars), level + 1))
+                            .font(.system(size: 10))
+                            .foregroundStyle(Palette.textDim)
+                    } else if honor < StarClub.maxHonor {
+                        Text(LF("starclub.honor.toNext", StarClub.starsToNextHonor(stars),
+                                StarClub.honorRoman(honor + 1)))
+                            .font(.system(size: 10))
+                            .foregroundStyle(Palette.textDim)
+                    } else {
+                        Text(LF("starclub.honor.hall.line", StarClub.hallTier(for: stars),
+                                StarClub.starsToNextHall(stars)))
+                            .font(.system(size: 10))
+                            .foregroundStyle(Palette.textDim)
+                    }
+
+                    if honor == 0, let reward = StarClub.nextReward(after: stars) {
                         Text("·")
                             .foregroundStyle(Palette.textDim)
                         Text(LF("starclub.next.reward",
                                 L(reward.titleKey), reward.level))
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(gold)
+                    } else if honor > 0, let reward = StarClub.nextHonorReward(after: stars) {
+                        Text("·")
+                            .foregroundStyle(Palette.textDim)
+                        Text(LF("starclub.honor.next.reward", L(reward.titleKey),
+                                StarClub.honorRoman(reward.honor)))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(gold)
                     }
@@ -222,6 +250,76 @@ struct StarClubView: View {
 
     @ViewBuilder
     private func rewardIcon(_ reward: StarReward) -> some View {
+        switch reward.kind {
+        case .table(let key):
+            TableSwatch(key: key)
+                .frame(width: 20, height: 20)
+        case .back(let key):
+            BackPreview(key: key)
+                .frame(width: 16, height: 22)
+        case .badge:
+            Image(systemName: reward.icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(gold)
+        }
+    }
+
+    // MARK: 명예 보상
+
+    private var honorSection: some View {
+        let honor = StarClub.honor(for: stars)
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionTitle(L("starclub.honor.rewards"),
+                         trailing: L("starclub.honor.rewards.note"))
+
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                GridRow {
+                    ForEach(StarClub.honorRewards) { reward in
+                        honorTile(reward, honor: honor)
+                    }
+                }
+            }
+        }
+    }
+
+    private func honorTile(_ reward: HonorReward, honor: Int) -> some View {
+        let unlocked = honor >= reward.honor
+        return VStack(spacing: 3) {
+            HStack(spacing: 3) {
+                Image(systemName: unlocked ? "lock.open.fill" : "lock.fill")
+                    .font(.system(size: 8))
+                Text(L("starclub.honor.short") + " \(StarClub.honorRoman(reward.honor))")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+            }
+            .foregroundStyle(unlocked ? gold : Color.secondary)
+
+            honorIcon(reward)
+                .frame(width: 22, height: 24)
+
+            Text(L(reward.titleKey))
+                .font(.system(size: 9, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(L(reward.detailKey))
+                .font(.system(size: 8))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(unlocked ? gold.opacity(0.13) : Color.secondary.opacity(0.07))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(unlocked ? gold.opacity(0.35) : Color.clear, lineWidth: 1)
+                )
+        )
+        .opacity(unlocked ? 1 : 0.62)
+    }
+
+    @ViewBuilder
+    private func honorIcon(_ reward: HonorReward) -> some View {
         switch reward.kind {
         case .table(let key):
             TableSwatch(key: key)

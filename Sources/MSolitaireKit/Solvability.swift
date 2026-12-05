@@ -73,6 +73,73 @@ public struct SolverStep: Sendable, Hashable, CustomStringConvertible {
     }
 }
 
+/// 골프 전용 솔버. 열 최상단 카드만 웨이스트로 걷어낼 수 있고,
+/// 스톡은 한 번만 넘긴다. 카드 35장을 모두 걷으면 승리다.
+private final class GolfSolver {
+    private struct State: Hashable {
+        var columns: [[UInt8]]
+        var waste: UInt8
+        var stock: [UInt8]
+    }
+
+    private let seed: UInt64
+    private let nodeLimit: Int
+    private var nodes = 0
+    private var visited: Set<State> = []
+    private var solved = false
+    private var depth = 0
+
+    init(seed: UInt64, nodeLimit: Int) {
+        self.seed = seed
+        self.nodeLimit = nodeLimit
+    }
+
+    func run() -> SearchResult {
+        let deck = Deck.shuffled(Deck.make(), seed: seed).map(cardCode)
+        var columns = Array(repeating: [UInt8](), count: 7)
+        var index = 0
+        for column in 0..<7 {
+            for _ in 0..<5 {
+                columns[column].append(deck[index])
+                index += 1
+            }
+        }
+        let waste = deck[index]
+        index += 1
+        let stock = Array(deck[index...])
+        search(State(columns: columns, waste: waste, stock: stock), depth: 0)
+        return SearchResult(solved: solved, nodes: nodes, depth: depth)
+    }
+
+    private func search(_ state: State, depth current: Int) {
+        if solved || nodes >= nodeLimit { return }
+        nodes += 1
+        if state.columns.allSatisfy(\.isEmpty) {
+            solved = true
+            depth = current
+            return
+        }
+        guard visited.insert(state).inserted else { return }
+        // 열 → 웨이스트. 랭크가 1 차이 나는 카드만.
+        for column in 0..<7 {
+            guard let top = state.columns[column].last else { continue }
+            guard abs(cardRank(top) - cardRank(state.waste)) == 1 else { continue }
+            var next = state
+            next.columns[column].removeLast()
+            next.waste = top
+            search(next, depth: current + 1)
+            if solved { return }
+        }
+        // 스톡 → 웨이스트. 한 장씩만.
+        if let top = state.stock.last {
+            var next = state
+            next.stock.removeLast()
+            next.waste = top
+            search(next, depth: current + 1)
+        }
+    }
+}
+
 public enum Solvability {
     /// 기본 노드 한도. 감사에서는 시드마다 이 한도 안에 승리가 나와야 한다.
     public static let defaultNodeLimit = 400_000
@@ -102,6 +169,12 @@ public enum Solvability {
             let result = SpiderSolver(seed: seed, options: options,
                                       nodeLimit: nodeLimit).run()
             (solved, nodes, depth) = (result.solved, result.nodes, result.depth)
+        case .golf:
+            let result = GolfSolver(seed: seed, nodeLimit: nodeLimit).run()
+            (solved, nodes, depth) = (result.solved, result.nodes, result.depth)
+        case .yukon:
+            // 유콘은 아직 감사 솔버가 없다. 컬렉션 감사 대상에도 넣지 않는다.
+            (solved, nodes, depth) = (false, 0, 0)
         }
         return SolveReport(solved: solved, nodes: nodes, depth: depth,
                            elapsed: Date().timeIntervalSince(begin))
@@ -133,6 +206,10 @@ public enum Solvability {
         case .spider:
             result = SpiderSolver(seed: seed, options: options,
                                   nodeLimit: nodeLimit, recordSteps: true).run()
+        case .golf:
+            result = GolfSolver(seed: seed, nodeLimit: nodeLimit).run()
+        case .yukon:
+            result = SearchResult(solved: false, nodes: 0, depth: 0)
         }
         return SolveReport(solved: result.solved, nodes: result.nodes,
                            depth: result.depth,
@@ -849,7 +926,7 @@ private final class FreeCellSolver {
 
         // 3) 프리셀에 넣기. 카드를 드러내는 경우만.
         for c in 0..<8 {
-            guard let top = state.columns[c].last else { continue }
+            guard !state.columns[c].isEmpty else { continue }
             if let slot = state.cells.firstIndex(where: { $0 == empty }) {
                 let score = state.columns[c].count > 1 ? 40 : 10
                 moves.append((score, .columnToCell(column: c, cell: slot)))

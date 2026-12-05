@@ -88,10 +88,10 @@ struct WeeklyPlan: Equatable, Sendable {
 
     static func make(weekStart: String) -> WeeklyPlan {
         let ordinal = DailyClock.dayOrdinal(weekStart) / 7
-        let offset = ((ordinal % GameKind.allCases.count) + GameKind.allCases.count)
-            % GameKind.allCases.count
-        let order = (0..<GameKind.allCases.count).map {
-            GameKind.allCases[(offset + $0) % GameKind.allCases.count]
+        let pool = GameKind.core
+        let offset = ((ordinal % pool.count) + pool.count) % pool.count
+        let order = (0..<pool.count).map {
+            pool[(offset + $0) % pool.count]
         }
 
         let stages = order.enumerated().map { index, kind -> WeeklyStage in
@@ -447,7 +447,7 @@ enum PuzzleCatalog {
     static let all: [PuzzleDef] = build()
 
     private static func build() -> [PuzzleDef] {
-        GameKind.allCases.flatMap { kind -> [PuzzleDef] in
+        GameKind.core.flatMap { kind -> [PuzzleDef] in
             let par = pars[kind] ?? [100, 90, 80]
             return (0..<perGame).map { index in
                 let verified = CollectionCatalog.challenge(
@@ -557,6 +557,7 @@ enum GameRank {
 // MARK: - 화면 탭
 
 enum JourneyTab: String, CaseIterable, Identifiable, Sendable {
+    case climb
     case weekly
     case season
     case album
@@ -568,6 +569,7 @@ enum JourneyTab: String, CaseIterable, Identifiable, Sendable {
 
     var icon: String {
         switch self {
+        case .climb: return "figure.stairs"
         case .weekly: return "flag.2.crossed"
         case .season: return "calendar.badge.clock"
         case .album: return "rectangle.stack.fill"

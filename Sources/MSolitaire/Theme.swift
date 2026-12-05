@@ -119,8 +119,14 @@ let tableThemes: [String: TableTheme] = [
     "plum": TableTheme(titleKey: "theme.plum",
                        top: Color(hex: "#4E2169"), bottom: Color(hex: "#1E0A2E"),
                        slotFill: Color.black.opacity(0.22), slotLine: Color.white.opacity(0.26)),
+    "royal": TableTheme(titleKey: "theme.royal",
+                        top: Color(hex: "#2B1B63"), bottom: Color(hex: "#120A31"),
+                        slotFill: Color.black.opacity(0.24), slotLine: Color(hex: "#D9C27A").opacity(0.42)),
+    "ember": TableTheme(titleKey: "theme.ember",
+                        top: Color(hex: "#8C2D0F"), bottom: Color(hex: "#3B0E03"),
+                        slotFill: Color.black.opacity(0.24), slotLine: Color(hex: "#F2C08A").opacity(0.42)),
 ]
-let tableKeys = ["green", "blue", "dark", "wine", "ocean", "plum"]
+let tableKeys = ["green", "blue", "dark", "wine", "ocean", "plum", "royal", "ember"]
 
 struct BackTheme {
     let titleKey: String
@@ -149,8 +155,14 @@ let backThemes: [String: BackTheme] = [
     "waves": BackTheme(titleKey: "back.waves", deep: Color(hex: "#0B3D35"),
                        mid: Color(hex: "#146B5A"), line: Color(hex: "#7FD6C2"),
                        hilite: Color(hex: "#E2FFF8")),
+    "laurel": BackTheme(titleKey: "back.laurel", deep: Color(hex: "#1E3A16"),
+                        mid: Color(hex: "#3F6B2A"), line: Color(hex: "#CBB865"),
+                        hilite: Color(hex: "#F6EDBF")),
+    "aurora": BackTheme(titleKey: "back.aurora", deep: Color(hex: "#0A2740"),
+                        mid: Color(hex: "#135A63"), line: Color(hex: "#6FE0C2"),
+                        hilite: Color(hex: "#E6FFF9")),
 ]
-let backKeys = ["lattice", "rays", "dots", "chevron", "stars", "waves"]
+let backKeys = ["lattice", "rays", "dots", "chevron", "stars", "waves", "laurel", "aurora"]
 
 /// 설정·별 클럽에서 쓰는 작은 탁자 미리보기.
 struct TableSwatch: View {
@@ -190,6 +202,8 @@ func style(for kind: GameKind) -> GameStyle {
     case .freeCell: return GameStyle(faceUpDY: 28, faceDownDY: 28, wasteFan: 0)
     case .spider: return GameStyle(faceUpDY: 30, faceDownDY: 8, wasteFan: 0)
     case .pyramid, .triPeaks: return GameStyle(faceUpDY: 0, faceDownDY: 0, wasteFan: 0)
+    case .golf: return GameStyle(faceUpDY: 24, faceDownDY: 0, wasteFan: 20)
+    case .yukon: return GameStyle(faceUpDY: 28, faceDownDY: 8, wasteFan: 0)
     }
 }
 

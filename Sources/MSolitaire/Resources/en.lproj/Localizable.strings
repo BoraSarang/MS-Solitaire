@@ -1,5 +1,5 @@
 "app.title" = "MS-Solitaire";
-"app.tagline" = "Five classic solitaire games";
+"app.tagline" = "Seven classic solitaire games";
 
 "game.klondike" = "Klondike";
 "game.klondike.sub" = "Draw one or three";
@@ -11,6 +11,10 @@
 "game.pyramid.sub" = "Pairs add up to 13";
 "game.tripeaks" = "TriPeaks";
 "game.tripeaks.sub" = "Clear three peaks";
+"game.golf" = "Golf";
+"game.golf.sub" = "One rank at a time";
+"game.yukon" = "Yukon";
+"game.yukon.sub" = "Move whole runs";
 
 "hud.score" = "Score";
 "hud.time" = "Time";
@@ -109,9 +113,9 @@
 "settings.suit.four" = "Four suits";
 "settings.note" = "Difficulty changes apply to the next deal.";
 "settings.play" = "Play";
-"settings.automove" = "Auto-move to foundations";
+"settings.automove" = "Auto-move";
 "settings.autofinish" = "Auto-clear when the deal is won";
-"settings.play.note" = "Auto-move sends only safe cards (aces, 2s, and cards no longer needed) to the foundations. Auto-clear finishes the deal automatically when foundation moves alone can win it.";
+"settings.play.note" = "Auto-move sends safe cards to the foundations in Klondike, FreeCell, and Yukon. In Golf it collects the only legal card when the stock is empty. Auto-clear finishes a winnable endgame (rearranging tableau cards in Yukon; chaining waste moves in Golf) automatically.";
 "settings.appearance" = "Appearance";
 "settings.table" = "Table";
 "settings.cardback" = "Card back";
@@ -158,7 +162,7 @@
 "variant.spider.4" = "4 suits";
 
 "help.title" = "How to Play";
-"help.intro" = "All five games follow the standard Microsoft Solitaire Collection rules.";
+"help.intro" = "All seven games follow the standard Microsoft Solitaire Collection rules.";
 "help.klondike.title" = "Klondike";
 "help.klondike.body" = "Build four foundations from Ace to King. In the tableau, stack cards downward in alternating colors. A King may move to an empty column. Turn the stock; when it runs out, the waste recycles.";
 "help.freecell.title" = "FreeCell";
@@ -169,12 +173,16 @@
 "help.pyramid.body" = "Remove pairs that add up to 13. A King is removed alone. You can use uncovered cards, the top of the waste, and the top of the stock. The stock top can pair with the waste top too (select the other card first, then tap the stock). You get three passes through the stock.";
 "help.tripeaks.title" = "TriPeaks";
 "help.tripeaks.body" = "Clear a card one rank above or below the waste. King and Ace connect. You get one pass through the stock, and longer streaks score more.";
+"help.golf.title" = "Golf";
+"help.golf.body" = "Seven columns of five cards are all face up. Move the bottom card of any column onto the waste when it is one rank above or below the waste card. Suits do not matter and King and Ace do not connect. Nothing can be played onto a King. You get one pass through the stock. The round ends when the stock is empty and no column can be cleared.";
+"help.yukon.title" = "Yukon";
+"help.yukon.body" = "Move any face-up card and the cards on top of it onto a card one rank higher of the opposite color. Any card can go into an empty column. There is no stock: the four foundations build from Ace to King.";
 "help.daily.title" = "Daily Challenges & Star Club";
-"help.daily.body" = "Every game has a fixed daily deal with three goals and three stars. Open the date picker to play any day from the 1st of last month through today; the calendar dots show each day's progress. One ranked attempt is recorded per game each day; replays are practice. Today's Event is a rotating special deal. Today's table also hides three gold-framed treasure cards, three missions, and a twist (no undo, no hints, a 12-minute limit, or a clean sheet); each adds bonus stars. Stars raise your Star Club level and unlock tables, card backs, and badges.";
+"help.daily.body" = "Every game has a fixed daily deal with three goals and three stars. Open the date picker to play any day from the 1st of the month two months ago through today; the calendar dots show each day's progress. One ranked attempt is recorded per game each day; replays are practice. Today's Event is a rotating special deal. Today's table also hides three gold-framed treasure cards, three missions, and a twist (no undo, no hints, a 12-minute limit, or a clean sheet); each adds bonus stars. Stars raise your Star Club level and unlock tables, card backs, and badges.";
 "help.collections.title" = "Collections";
 "help.collections.body" = "Each game collection holds eight fixed deals, and each mixed collection holds five deals across all games. Challenges are replayable and keep your best result: beat a deal for its crown, and every goal you meet adds a star. Mixed collections unlock as your Star Club level rises.";
 "help.auto.title" = "Auto-move & auto-clear";
-"help.auto.body" = "Both are on by default in Settings > Play. Auto-move only sends safe cards to the foundations. Auto-clear finishes the deal automatically when foundation moves alone can win it.";
+"help.auto.body" = "Both are on by default in Settings > Play. Auto-move sends safe cards to the foundations in Klondike, FreeCell, and Yukon, and in Golf it collects the only legal card when the stock is empty. Auto-clear finishes a winnable endgame (including tableau rearrangements in Yukon and waste chains in Golf) automatically.";
 "help.adventure.title" = "Adventure: weekly, season, album, puzzles";
 "help.adventure.body" = "The weekly expedition is a five-stage relay across all games with two lives; win every stage to open a chest worth 1–3 stars. Each month's daily and weekly stars earn season XP for claimable bonus stars. Every win unlocks one card in the 52-card album. The puzzle lab replays fixed deals with a par move count.";
 "help.shortcuts" = "⌘1–⌘5 switch games · ⌘N new game · ⌘R restart deal · ⌘Z undo · ⇧⌘H hint · ⌘D daily · ⇧⌘S Star Club · ⌘J adventure · ⇧⌘C collections";
@@ -201,13 +209,13 @@
 "daily.stars.today" = "stars";
 "daily.stars.date" = "for this day";
 "daily.today" = "Today";
-"daily.range.note" = "Pick any date from the 1st of last month through today.";
+"daily.range.note" = "Pick any date from the 1st of the month two months ago through today.";
 "daily.calendar.title" = "Choose a date";
-"daily.calendar.summary" = "Won %d/5 · Failed %d · %d stars";
-"daily.calendar.dayHelp" = "%@ · won %d/5 · failed %d · %d stars";
+"daily.calendar.summary" = "Won %d/7 · Failed %d · %d stars";
+"daily.calendar.dayHelp" = "%@ · won %d/7 · failed %d · %d stars";
 "daily.pass.none" = "Not played";
 "daily.pass.attempted" = "Tried";
-"daily.pass.partial" = "Won %d/5";
+"daily.pass.partial" = "Won %d/7";
 "daily.pass.partial.legend" = "Some wins";
 "daily.pass.cleared" = "All cleared";
 "daily.pass.locked" = "Not available";
@@ -242,7 +250,7 @@
 "msg.daily.practice" = "Practice deal.";
 "msg.daily.started" = "Daily challenge started.";
 "msg.daily.started.past" = "Past daily challenge started.";
-"msg.daily.range" = "You can play dates from the 1st of last month through today.";
+"msg.daily.range" = "You can play dates from the 1st of the month two months ago through today.";
 "msg.event.already" = "Today's event is done — practice deal.";
 "msg.event.already.past" = "That day's event is done — practice deal.";
 "msg.event.practice" = "Event practice deal.";
@@ -255,6 +263,8 @@
 "event.title.2" = "Double Trouble";
 "event.title.3" = "Clear Skies";
 "event.title.4" = "Last Draw";
+"event.title.5" = "Open Range";
+"event.title.6" = "High Country";
 "event.badge" = "Badge at 2 stars";
 "event.rule.standard" = "Standard rules";
 "event.rule.klondike1" = "Draw one card";
@@ -279,6 +289,23 @@
 "starclub.unlocked" = "Unlocked";
 "starclub.locked" = "Locked";
 "starclub.note" = "Earn up to 18 stars a day. Stars unlock tables, card backs, and badges.";
+"starclub.honor.short" = "HONOR";
+"starclub.honor.level" = "Honor %@";
+"starclub.honor.toNext" = "%d stars to Honor %@";
+"starclub.honor.hall.line" = "Hall of Fame tier %d · %d stars to the next tier";
+"starclub.honor.next.reward" = "Next: %@ (Honor %@)";
+"starclub.honor.rewards" = "Honor Rewards";
+"starclub.honor.rewards.note" = "Honor II · IV · VI · VIII · X";
+"starclub.honor.title.1" = "First Honor";
+"starclub.honor.title.2" = "Silver Star";
+"starclub.honor.title.3" = "Golden Star";
+"starclub.honor.title.4" = "Laurel";
+"starclub.honor.title.5" = "Star Warden";
+"starclub.honor.title.6" = "Ember Star";
+"starclub.honor.title.7" = "Polaris";
+"starclub.honor.title.8" = "Aurora";
+"starclub.honor.title.9" = "Constellation";
+"starclub.honor.title.10" = "Hall of Fame";
 
 "collection.title" = "Collections";
 "collection.subtitle" = "Fixed challenge sets for every game";
@@ -361,7 +388,7 @@
 "badge.wins.100.title" = "Century Club";
 "badge.wins.100.detail" = "Win 100 deals.";
 "badge.win.all.title" = "Grand Tour";
-"badge.win.all.detail" = "Win a deal in all five games.";
+"badge.win.all.detail" = "Win a deal in all seven games.";
 "badge.daily.first.title" = "Daily Regular";
 "badge.daily.first.detail" = "Play one daily challenge.";
 "badge.daily.win.title" = "Daily Victor";
@@ -387,13 +414,18 @@
 "club.badge.gold" = "Gold";
 "club.badge.master" = "Master";
 "club.badge.legend" = "Legend";
+"club.badge.honor" = "Hall of Fame";
 
 "theme.wine" = "Wine table";
+"theme.royal" = "Royal table";
+"theme.ember" = "Ember table";
 "theme.ocean" = "Ocean table";
 "theme.plum" = "Plum table";
 "back.chevron" = "Gold chevron";
 "back.stars" = "Midnight stars";
 "back.waves" = "Sea waves";
+"back.laurel" = "Laurel";
+"back.aurora" = "Aurora";
 
 /* v0.5 — 오늘의 보물·임무·변형 */
 "treasure.help" = "Today's treasure: bring the three gold-framed cards to a foundation or clear them from the table.";
@@ -460,6 +492,7 @@
 "journey.tab.season" = "Season";
 "journey.tab.album" = "Album";
 "journey.tab.puzzles" = "Puzzles";
+"journey.tab.climb" = "Climb";
 "weekly.title" = "Weekly expedition";
 "weekly.rule" = "Five games in a row. Lose twice and the week restarts from stage 1. Finish all five to open the chest.";
 "weekly.note" = "Each stage is one fixed deal. Every stage you win adds a star; the chest adds 1–3 more based on remaining lives.";
@@ -544,7 +577,7 @@
 "daily.legend.none" = "Not played";
 "daily.legend.fill" = "Gold fill = all cleared · Red fill = all failed";
 "daily.history.label" = "Last 7 days";
-"daily.history.legend" = "Top bar = today's 5 games · row bars = last 7 days (gold = won, red = failed, gray = not played)";
+"daily.history.legend" = "Top bar = today's 7 games · row bars = last 7 days (gold = won, red = failed, gray = not played)";
 
 "journey.tab.retry" = "Retry";
 
@@ -599,3 +632,58 @@
 
 "retry.context.daily" = "Daily";
 "retry.context.event" = "Event";
+
+// MARK: Endless Climb
+"climb.title" = "Endless Climb";
+"climb.subtitle" = "5-game relay · 3 lives";
+"climb.rule" = "Win to advance · every 5 wins raises the lap";
+"climb.rule.detail" = "Win a stage to move to the next game. Every 5 wins raises the lap and the difficulty, and the run ends when all 3 lives are gone. Hints and undos are limited per stage.";
+"climb.start.free" = "Free Climb";
+"climb.start.free.note" = "Start anytime";
+"climb.start.daily" = "Daily Climb";
+"climb.start.daily.note" = "%@ · once a day";
+"climb.free" = "Free";
+"climb.daily" = "Daily";
+"climb.status.active" = "Climbing";
+"climb.status.paused" = "Paused";
+"climb.status.choosing" = "Choose a relic";
+"climb.resume" = "Resume";
+"climb.pause" = "Pause";
+"climb.abandon" = "Abandon Climb";
+"climb.abandon.title" = "Abandon this climb?";
+"climb.abandon.body" = "Progress in this run will be lost. Its score and relics will not be recorded.";
+"climb.abandon.confirm" = "Abandon";
+"climb.stage.chip" = "Lap %d · Stage %d";
+"climb.stage.title" = "Stage %d";
+"climb.lap.chip" = "Lap %d";
+"climb.wins.chip" = "%d wins";
+"climb.score" = "Score %d";
+"climb.attempts" = "Retries %d";
+"climb.best" = "Best";
+"climb.best.score" = "Best %d pts";
+"climb.best.lap" = "Best lap %d";
+"climb.best.wins" = "Most %d wins";
+"climb.runs" = "%d runs";
+"climb.relic.shelf" = "Relics";
+"climb.relic.total" = "%d";
+"climb.relic.pick" = "Choose one relic";
+"climb.choose.relic" = "Choose a Relic";
+"climb.skip" = "Skip";
+"climb.back" = "Back to Journey";
+"climb.relic.lantern.title" = "Lantern";
+"climb.relic.lantern.detail" = "+1 hint per stage (max 2)";
+"climb.relic.compass.title" = "Compass";
+"climb.relic.compass.detail" = "+1 undo per stage (max 3)";
+"climb.relic.charm.title" = "Charm";
+"climb.relic.charm.detail" = "+1 life (max 2)";
+"climb.relic.crown.title" = "Crown";
+"climb.relic.crown.detail" = "+10% score (max 50%)";
+"climb.relic.coin.title" = "Coin";
+"climb.relic.coin.detail" = "+20 pts per stage win (max 100)";
+"climb.relic.mirror.title" = "Mirror";
+"climb.relic.mirror.detail" = "Blocks one loss instead of a life (max 3)";
+"msg.climb.started" = "Endless Climb started";
+"msg.climb.daily" = "Daily Climb started";
+"msg.climb.relic" = "Choose a relic";
+"msg.climb.nohint" = "No hints left this stage";
+"msg.climb.noundo" = "No undos left this stage";

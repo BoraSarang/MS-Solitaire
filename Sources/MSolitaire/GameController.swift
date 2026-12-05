@@ -120,7 +120,7 @@ enum StatVariants {
         case .spider:
             let suits = [1, 2, 4].contains(options.spiderSuits) ? options.spiderSuits : 1
             return "spider.\(suits)"
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             return kind.rawValue
         }
     }
@@ -140,7 +140,7 @@ enum StatVariants {
                             options: GameOptions(spiderSuits: suits),
                             titleKey: "variant.spider.\(suits)")
             }
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             return [StatVariant(key: kind.rawValue, kind: kind,
                                 options: .standard, titleKey: kind.titleKey)]
         }
@@ -270,6 +270,7 @@ final class GameController: ObservableObject {
     @Published private(set) var seasonState: SeasonState
     @Published private(set) var albumState: AlbumState
     @Published private(set) var puzzleState: PuzzleState
+    @Published private(set) var climbState: ClimbState
     @Published private(set) var activeChallenge: ActiveChallenge?
     @Published private(set) var lastChallengeSummary: ChallengeSummary?
     /// 마지막 승리에서 앨범에 추가된 카드. 결과 패널에서 한 번 보여 준다.
@@ -345,6 +346,7 @@ final class GameController: ObservableObject {
     private static var seasonURL: URL { supportURL.appendingPathComponent("season.json") }
     private static var albumURL: URL { supportURL.appendingPathComponent("album.json") }
     private static var puzzlesURL: URL { supportURL.appendingPathComponent("puzzles.json") }
+    private static var climbURL: URL { supportURL.appendingPathComponent("climb.json") }
     private static var logURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Logs/MS-Solitaire.log")
@@ -368,6 +370,8 @@ final class GameController: ObservableObject {
             ?? AlbumState()
         let loadedPuzzles = Self.load(PuzzleState.self, from: Self.puzzlesURL)
             ?? PuzzleState()
+        let loadedClimb = Self.load(ClimbState.self, from: Self.climbURL)
+            ?? ClimbState.empty
 
         var startKind: GameKind = .klondike
         var startGame: BaseGame
@@ -428,6 +432,7 @@ final class GameController: ObservableObject {
         self.seasonState = loadedSeason
         self.albumState = loadedAlbum
         self.puzzleState = loadedPuzzles
+        self.climbState = loadedClimb
         self.kind = startKind
         self.game = startGame
         self.elapsed = startElapsed
@@ -513,6 +518,7 @@ final class GameController: ObservableObject {
         Self.write(seasonState, to: Self.seasonURL)
         Self.write(albumState, to: Self.albumURL)
         Self.write(puzzleState, to: Self.puzzlesURL)
+        Self.write(climbState, to: Self.climbURL)
     }
 
     private func settingsChanged(from old: AppSettings) {
@@ -533,6 +539,7 @@ final class GameController: ObservableObject {
 
     func newGame(kind newKind: GameKind? = nil, options requested: GameOptions? = nil) {
         commitPendingLoss()
+        if isClimbing { pauseClimb() }
         let hadChallenge = activeChallenge != nil
         let abandoned = abandonActiveChallenge()
         let target = newKind ?? kind
@@ -568,7 +575,7 @@ final class GameController: ObservableObject {
             settings.klondikeDraw = options.klondikeDraw
         case .spider:
             settings.spiderSuits = options.spiderSuits
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             break
         }
         suppressSettingsNote = false
@@ -614,7 +621,7 @@ final class GameController: ObservableObject {
             return options.klondikeDraw == game.options.klondikeDraw
         case .spider:
             return options.spiderSuits == game.options.spiderSuits
-        case .freeCell, .pyramid, .triPeaks:
+        case .freeCell, .pyramid, .triPeaks, .golf, .yukon:
             return true
         }
     }
@@ -657,6 +664,7 @@ final class GameController: ObservableObject {
         seasonState = SeasonState()
         albumState = AlbumState()
         puzzleState = PuzzleState()
+        climbState = ClimbState()
         activeChallenge = nil
         lastChallengeSummary = nil
         lastAlbumCard = nil
@@ -688,7 +696,7 @@ final class GameController: ObservableObject {
             return stages[parsed.stage].seed
         case .puzzle:
             return PuzzleCatalog.puzzle(id: challenge.id)?.seed
-        case .daily, .event:
+        case .daily, .event, .climb:
             return nil
         }
     }
@@ -700,7 +708,8 @@ final class GameController: ObservableObject {
                          weekly: WeeklyState = WeeklyState(),
                          season: SeasonState = SeasonState(),
                          album: AlbumState = AlbumState(),
-                         puzzles: PuzzleState = PuzzleState()) {
+                         puzzles: PuzzleState = PuzzleState(),
+                         climb: ClimbState = ClimbState()) {
         self.stats = stats
         self.dailyState = daily
         self.collectionState = collections
@@ -709,6 +718,7 @@ final class GameController: ObservableObject {
         self.seasonState = season
         self.albumState = album
         self.puzzleState = puzzles
+        self.climbState = climb
         Self.write(stats, to: Self.statsURL)
         saveChallenges()
         bump()
@@ -717,6 +727,12 @@ final class GameController: ObservableObject {
     func restartDeal() {
         showRestartConfirm = false
         commitPendingLoss()
+        if isClimbing {
+            resetClimbStageBudget()
+            startClimbStage()
+            showMessage(L("msg.restart"))
+            return
+        }
         if let active = activeChallenge {
             _ = abandonActiveChallenge()
             switch active.mode {
@@ -730,6 +746,9 @@ final class GameController: ObservableObject {
                 startWeeklyStage()
             case .puzzle:
                 startPuzzle(id: active.id)
+            case .climb:
+                resetClimbStageBudget()
+                startClimbStage()
             }
             return
         }
@@ -781,6 +800,9 @@ final class GameController: ObservableObject {
         case .puzzle:
             journeyTab = .puzzles
             showJourney = true
+        case .climb:
+            journeyTab = .climb
+            showJourney = true
         }
     }
 
@@ -812,12 +834,12 @@ final class GameController: ObservableObject {
         requested ?? dailyReturnDay ?? activeDailyDay ?? today
     }
 
-    /// 날짜 선택 범위의 시작 — 지난달 1일.
+    /// 날짜 선택 범위의 시작 — 두 달 전 1일.
     var dailyWindowStart: String {
-        DailyClock.addMonths(DailyClock.startOfMonth(today), by: -1)
+        DailyClock.addMonths(DailyClock.startOfMonth(today), by: -2)
     }
 
-    /// 오늘까지, 그리고 지난달 1일부터만 플레이할 수 있다.
+    /// 오늘까지, 그리고 두 달 전 1일부터만 플레이할 수 있다.
     func canPlayDaily(day: String) -> Bool {
         day >= dailyWindowStart && day <= today
     }
@@ -970,9 +992,204 @@ final class GameController: ObservableObject {
         SoundPlayer.shared.play(.deal)
     }
 
+    // MARK: 무한 등반
+
+    var climbRun: ClimbRun? { climbState.run }
+
+    /// 지금 화면이 등반 단계인지. 일시정지·런 종료면 false.
+    var isClimbing: Bool {
+        guard let run = climbState.run else { return false }
+        return run.active && !run.paused
+    }
+
+    /// 새 런을 시작한다. 진행 중인 도전은 기권 처리한다.
+    func startClimb(daily: Bool) {
+        commitPendingLoss()
+        _ = abandonActiveChallenge()
+        let seed = daily ? ClimbPlan.dailySeed(day: today) : GameFactory.randomSeed()
+        climbState.run = ClimbRun.make(seed: seed, daily: daily ? today : nil)
+        climbState.pendingOffer = []
+        climbState.lastSummary = nil
+        showJourney = false
+        startClimbStage()
+        showMessage(L(daily ? "msg.climb.daily" : "msg.climb.started"))
+    }
+
+    /// 일시정지한 런을 이어서 연다. 유물 선택 대기면 단계는 시작하지 않는다.
+    func resumeClimb() {
+        guard var run = climbState.run, run.active else { return }
+        run.paused = false
+        climbState.run = run
+        saveChallenges()
+        guard !climbState.isChoosingRelic else {
+            showJourney = true
+            journeyTab = .climb
+            return
+        }
+        showJourney = false
+        startClimbStage()
+    }
+
+    /// 다른 게임을 하러 갈 때 런을 보존한다.
+    func pauseClimb() {
+        guard var run = climbState.run, run.active, !run.paused else { return }
+        run.paused = true
+        climbState.run = run
+        saveChallenges()
+        bump()
+    }
+
+    /// 런을 포기한다. 기록에는 남기지 않고 다음 런은 새 시드로 시작한다.
+    func abandonClimb() {
+        guard climbState.run != nil else { return }
+        climbState.run = nil
+        climbState.pendingOffer = []
+        showWin = false
+        showLost = false
+        saveChallenges()
+        bump()
+    }
+
+    /// 승리 후 고른 유물을 적용하고 다음 단계를 연다.
+    func chooseClimbRelic(_ relic: ClimbRelic) {
+        guard climbState.pendingOffer.contains(relic),
+              var run = climbState.run, run.active else { return }
+        run.takeRelic(relic)
+        climbState.run = run
+        climbState.pendingOffer = []
+        showWin = false
+        showLost = false
+        startClimbStage()
+        showMessage(L("msg.climb.relic"))
+    }
+
+    /// 결과 패널을 닫으며 유물을 고르지 않고 다음 단계로 넘어간다.
+    func skipClimbRelic() {
+        guard climbState.isChoosingRelic else { return }
+        climbState.pendingOffer = []
+        showWin = false
+        showLost = false
+        startClimbStage()
+    }
+
+    /// 현재 단계를 (다시) 배분한다. 예산은 저장된 값을 그대로 쓴다.
+    private func startClimbStage() {
+        guard let run = climbState.run, run.active else { return }
+        commitPendingLoss()
+        kind = run.kind
+        game = GameFactory.make(kind: run.kind, seed: run.seed, options: run.options)
+        gameDay = today
+        activeChallenge = nil
+        clearActionState()
+        elapsed = 0
+        startTimer()
+        save()
+        bump()
+    }
+
+    /// 수동 다시 시작은 같은 시드로 예산만 되돌린다.
+    private func resetClimbStageBudget() {
+        guard var run = climbState.run else { return }
+        run.stageUndo = run.undoBudget
+        run.stageHint = run.hintBudget
+        run.usedUndo = false
+        climbState.run = run
+        saveChallenges()
+    }
+
+    private func spendClimbHint() {
+        guard var run = climbState.run, run.active else { return }
+        run.spendHint()
+        climbState.run = run
+        saveChallenges()
+    }
+
+    private func spendClimbUndo() {
+        guard var run = climbState.run, run.active else { return }
+        run.spendUndo()
+        climbState.run = run
+        saveChallenges()
+    }
+
+    /// 승리: 점수·승수·랩을 반영하고 유물 3개를 제안한다.
+    private func finishClimbStageWin() {
+        guard var run = climbState.run, run.active else { return }
+        let before = climbState.record
+        run.applyWin(base: game.score, seconds: elapsed)
+        climbState.run = run
+        let offerSeed = ClimbPlan.seed(runSeed: run.runSeed, lap: run.lap,
+                                       stage: run.stage, attempt: run.attempt)
+        climbState.pendingOffer = ClimbPlan.relicOffer(seed: offerSeed)
+        lastChallengeSummary = climbChallengeSummary(run: run, outcome: .won,
+                                                     score: run.score,
+                                                     elapsed: elapsed,
+                                                     record: before)
+        saveChallenges()
+    }
+
+    /// 패배를 런에 반영한다. 런이 끝났으면 true.
+    private func applyClimbLoss() -> Bool {
+        guard var run = climbState.run, run.active else { return false }
+        run.applyLoss()
+        if run.active {
+            climbState.run = run
+            saveChallenges()
+            return false
+        }
+        let before = climbState.record
+        var record = climbState.record
+        record.absorb(run)
+        climbState.record = record
+        climbState.lastSummary = ClimbSummary(
+            score: run.score, lap: run.lap, wins: run.wins, daily: run.daily,
+            newBestScore: run.score > before.bestScore,
+            newBestLap: run.lap > before.bestLap,
+            newBestWins: run.wins > before.bestWins)
+        climbState.run = nil
+        climbState.pendingOffer = []
+        saveChallenges()
+        return true
+    }
+
+    private func climbChallengeSummary(run: ClimbRun, outcome: DailyOutcome,
+                                       score: Int, elapsed: Int = 0,
+                                       record: ClimbRecord = ClimbRecord()) -> ChallengeSummary {
+        let result = DailyResult(outcome: outcome, score: score, time: elapsed,
+                                 moves: game.moves,
+                                 met: outcome == .won ? [true] : [false])
+        return ChallengeSummary(mode: .climb,
+                                id: "lap-\(run.lap)-stage-\(run.stage + 1)",
+                                kind: run.kind,
+                                title: L("climb.title"),
+                                labelKey: run.daily == nil ? "climb.free" : "climb.daily",
+                                goals: [.win],
+                                result: result,
+                                ranked: false,
+                                climbSummary: ClimbSummary(
+                                    score: score, lap: run.lap, wins: run.wins,
+                                    daily: run.daily,
+                                    newBestScore: score > record.bestScore,
+                                    newBestLap: run.lap > record.bestLap,
+                                    newBestWins: run.wins > record.bestWins),
+                                climbOffer: climbState.pendingOffer)
+    }
+
+    /// 런 종료 후 저장된 요약으로 결과 패널용 요약을 만든다.
+    private func climbSummaryFromRecord() -> ChallengeSummary? {
+        guard let stored = climbState.lastSummary else { return nil }
+        let result = DailyResult(outcome: .lost, score: stored.score,
+                                 time: elapsed, moves: game.moves, met: [false])
+        return ChallengeSummary(mode: .climb, id: "run-end", kind: kind,
+                                title: L("climb.title"),
+                                labelKey: stored.daily == nil ? "climb.free" : "climb.daily",
+                                goals: [.win], result: result, ranked: false,
+                                climbSummary: stored)
+    }
+
     private func applyChallenge(mode: ChallengeMode, id: String, kind newKind: GameKind,
                                 seed: UInt64, options: GameOptions, ranked: Bool) {
         commitPendingLoss()
+        if isClimbing { pauseClimb() }
         kind = newKind
         game = GameFactory.make(kind: newKind, seed: seed, options: options)
         gameDay = mode == .daily ? id : today
@@ -1015,11 +1232,22 @@ final class GameController: ObservableObject {
                                result: result)
         case .puzzle:
             puzzleState.record(puzzleID: active.id, result: result)
+        case .climb:
+            break
         }
         saveChallenges()
     }
 
     var activeChallengeInfo: ActiveChallengeInfo? {
+        if activeChallenge == nil, let run = climbState.run, run.active,
+           !run.paused, game.status == .playing {
+            return ActiveChallengeInfo(mode: .climb,
+                                       title: LF("climb.stage.title", run.wins + 1),
+                                       labelKey: run.daily == nil ? "climb.free" : "climb.daily",
+                                       goals: [.win], ranked: false,
+                                       difficultyTier: min(3, max(0, run.lap - 1)),
+                                       climb: run)
+        }
         guard let active = activeChallenge else { return nil }
         switch active.mode {
         case .daily:
@@ -1062,6 +1290,8 @@ final class GameController: ObservableObject {
                                        goals: puzzle.goals,
                                        ranked: true,
                                        difficultyTier: puzzle.difficulty)
+        case .climb:
+            return nil
         }
     }
 
@@ -1320,6 +1550,8 @@ final class GameController: ObservableObject {
             guard active.mode == .weekly,
                   let parsed = WeeklyPlan.parseStageID(active.id) else { return false }
             return parsed.weekStart == currentWeekStart
+        case .climb:
+            return false
         }
     }
 
@@ -1358,6 +1590,7 @@ final class GameController: ObservableObject {
             + puzzleState.totalStars
     }
     var starLevel: Int { StarClub.level(for: totalStars) }
+    var starHonor: Int { StarClub.honor(for: totalStars) }
 
     var weeklyStars: Int { weeklyState.totalStars }
     var albumStars: Int { albumState.stars }
@@ -1365,11 +1598,11 @@ final class GameController: ObservableObject {
     var seasonBonusStars: Int { seasonState.totalStars }
 
     var availableTableKeys: [String] {
-        tableKeys.filter { StarClub.requiredLevel(forTable: $0) <= starLevel }
+        tableKeys.filter { StarClub.isUnlocked(table: $0, stars: totalStars) }
     }
 
     var availableBackKeys: [String] {
-        backKeys.filter { StarClub.requiredLevel(forBack: $0) <= starLevel }
+        backKeys.filter { StarClub.isUnlocked(back: $0, stars: totalStars) }
     }
 
     /// 현재 선택값이 잠겨 있어도 Picker가 깨지지 않게 목록에 남긴다.
@@ -1623,6 +1856,11 @@ final class GameController: ObservableObject {
             showMessage(L("msg.twist.noHint"))
             return
         }
+        if isClimbing, climbState.run?.stageHint == 0 {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.climb.nohint"))
+            return
+        }
         guard let found = game.hint() else {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.hint.none"))
@@ -1634,12 +1872,14 @@ final class GameController: ObservableObject {
             showMessage(L("msg.hint.none"))
         case .stock:
             usedHintThisGame = true
+            if isClimbing { spendClimbHint() }
             SoundPlayer.shared.play(.hint)
             showMessage(L("msg.hint.stock"))
             hint = found
             scheduleHintClear()
         case .move:
             usedHintThisGame = true
+            if isClimbing { spendClimbHint() }
             SoundPlayer.shared.play(.hint)
             showMessage(L("msg.hint"))
             hint = found
@@ -1667,6 +1907,11 @@ final class GameController: ObservableObject {
             showMessage(L("msg.twist.noUndo"))
             return
         }
+        if isClimbing, climbState.run?.stageUndo == 0 {
+            SoundPlayer.shared.play(.invalid)
+            showMessage(L("msg.climb.noundo"))
+            return
+        }
         guard let snapshot = undoStack.popLast() else {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.undo.empty"))
@@ -1685,6 +1930,7 @@ final class GameController: ObservableObject {
             startTimer()
         }
         usedUndoThisGame = true
+        if isClimbing { spendClimbUndo() }
         SoundPlayer.shared.play(.undo)
         save()
         bump()
@@ -1694,6 +1940,8 @@ final class GameController: ObservableObject {
         guard !undoStack.isEmpty, !(activeDailyTwist?.blocksUndo ?? false) else {
             return false
         }
+        if isClimbing, climbState.run?.stageUndo == 0 { return false }
+        if let run = climbState.run, run.active, !isClimbing { return false }
         return game.status == .playing || (game.status == .lost && pendingLoss)
     }
 
@@ -1725,6 +1973,8 @@ final class GameController: ObservableObject {
         case .freeCell:
             return (0..<8).map { PileID(.tableau, $0) }
                 + (0..<4).map { PileID(.freeCell, $0) }
+        case .yukon:
+            return (0..<7).map { PileID(.tableau, $0) }
         default:
             return []
         }
@@ -1751,7 +2001,12 @@ final class GameController: ObservableObject {
 
     /// 안전한 카드만 파운데이션으로 자동 이동한다(한 번에 묶어 실행 취소 1회).
     func autoMoveSafeCards() {
-        guard game.status == .playing, !autoFoundationSources().isEmpty else { return }
+        guard game.status == .playing else { return }
+        if kind == .golf {
+            autoMoveForcedGolf()
+            return
+        }
+        guard !autoFoundationSources().isEmpty else { return }
         let before = game.snapshot()
         var movedAny = false
         var guardCount = 0
@@ -1783,18 +2038,130 @@ final class GameController: ObservableObject {
         }
     }
 
+    /// 골프: 스톡이 비었고 합법적인 카드 이동이 하나뿐일 때 자동으로 둔다.
+    private func autoMoveForcedGolf() {
+        guard game.count(PileID(.stock, 0)) == 0 else { return }
+        let before = game.snapshot()
+        let waste = PileID(.waste, 0)
+        var movedAny = false
+        var guardCount = 0
+        while guardCount < 40 && game.status == .playing {
+            guardCount += 1
+            guard let top = game.topCard(waste) else { break }
+            var choices: [Int] = []
+            for column in 0..<Golf.columns {
+                let id = PileID(.tableau, column)
+                guard let card = game.topCard(id),
+                      abs(card.rank.rawValue - top.rank.rawValue) == 1 else { continue }
+                choices.append(column)
+            }
+            guard choices.count == 1, let column = choices.first else { break }
+            let source = PileID(.tableau, column)
+            guard game.performMove(from: source, at: game.count(source) - 1, to: waste) else {
+                break
+            }
+            movedAny = true
+        }
+        if movedAny {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+        }
+    }
+
     /// 파운데이션으로만 끝까지 올릴 수 있으면(=이미 이긴 판) 한 번에 클리어한다.
     func autoFinishIfPossible() {
-        guard game.status == .playing, !autoFoundationSources().isEmpty else { return }
-        let probe = GameFactory.make(kind: kind, seed: game.seed, options: game.options)
+        guard game.status == .playing else { return }
+        switch kind {
+        case .yukon:
+            autoFinishYukon()
+        case .golf:
+            autoFinishGolf()
+        default:
+            guard !autoFoundationSources().isEmpty else { return }
+            let probe = GameFactory.make(kind: kind, seed: game.seed, options: game.options)
+            probe.restore(game.snapshot())
+            guard drainFoundations(probe) && probe.status == .won else { return }
+
+            let before = game.snapshot()
+            if drainFoundations(game) {
+                undoStack.append(before)
+                trimUndo()
+                SoundPlayer.shared.play(.place)
+            }
+        }
+    }
+
+    /// 유콘: 전 카드가 앞면인 종반이면 승리 수순을 탐색해 한 번에 적용한다.
+    /// 탐색하지 못하면 파운데이션 배출만 시도한다.
+    private func autoFinishYukon() {
+        let remaining = (0..<Yukon.columns).reduce(0) {
+            $0 + game.count(PileID(.tableau, $1))
+        }
+        if remaining <= 26, let moves = YukonFinisher.finishMoves(game), !moves.isEmpty {
+            let before = game.snapshot()
+            var applied = true
+            for move in moves {
+                let ok: Bool
+                switch move {
+                case .toFoundation(let column, let index):
+                    ok = applyYukonFoundation(column: column, index: index)
+                case .toColumn(let from, let index, let to):
+                    ok = game.performMove(from: PileID(.tableau, from), at: index,
+                                          to: PileID(.tableau, to))
+                }
+                if !ok { applied = false; break }
+            }
+            if applied && game.status == .won {
+                undoStack.append(before)
+                trimUndo()
+                SoundPlayer.shared.play(.place)
+            } else {
+                game.restore(before)
+            }
+            return
+        }
+
+        let probe = GameFactory.make(kind: .yukon, seed: game.seed, options: game.options)
         probe.restore(game.snapshot())
         guard drainFoundations(probe) && probe.status == .won else { return }
-
         let before = game.snapshot()
         if drainFoundations(game) {
             undoStack.append(before)
             trimUndo()
             SoundPlayer.shared.play(.place)
+        }
+    }
+
+    private func applyYukonFoundation(column: Int, index: Int) -> Bool {
+        for f in 0..<4 {
+            if game.performMove(from: PileID(.tableau, column), at: index,
+                                to: PileID(.foundation, f)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// 골프: 남은 열을 모두 걷어낼 순서가 있으면 한 번에 클리어한다.
+    private func autoFinishGolf() {
+        guard let order = GolfFinisher.clearOrder(game), !order.isEmpty else { return }
+        let before = game.snapshot()
+        let waste = PileID(.waste, 0)
+        var applied = true
+        for column in order {
+            let source = PileID(.tableau, column)
+            guard game.performMove(from: source, at: game.count(source) - 1, to: waste) else {
+                applied = false
+                break
+            }
+        }
+        if applied && game.status == .won {
+            undoStack.append(before)
+            trimUndo()
+            SoundPlayer.shared.play(.place)
+        } else {
+            game.restore(before)
         }
     }
 
@@ -1841,7 +2208,11 @@ final class GameController: ObservableObject {
                 if clean { achievementState.cleanWins += 1 }
 
                 recordTwist(active: active)
-                finishChallenge()
+                if isClimbing {
+                    finishClimbStageWin()
+                } else {
+                    finishChallenge()
+                }
                 unlockAlbumCard()
                 updateMissions(active: active, won: true,
                                clean: clean, noHint: !usedHintThisGame)
@@ -1945,6 +2316,11 @@ final class GameController: ObservableObject {
     /// 진행 중인 도전을 평가해 요약만 만든다. 전적에는 아직 쓰지 않는다.
     /// 패배는 결과 패널을 닫을 때 `commitPendingLoss()`가 확정한다.
     private func evaluateChallenge() -> ChallengeSummary? {
+        if activeChallenge == nil, let run = climbState.run, run.active {
+            let outcome: DailyOutcome = game.status == .won ? .won : .lost
+            return climbChallengeSummary(run: run, outcome: outcome,
+                                         score: run.score, elapsed: elapsed)
+        }
         guard let active = activeChallenge else { return nil }
         let goals: [DailyGoal]
         let result: DailyResult
@@ -2003,6 +2379,8 @@ final class GameController: ObservableObject {
                                      usedHint: usedHintThisGame)
             title = puzzle.name
             labelKey = "puzzle.attempt"
+        case .climb:
+            return nil
         }
 
         var summary = ChallengeSummary(mode: active.mode,
@@ -2065,6 +2443,9 @@ final class GameController: ObservableObject {
         let before = unlockedIDs()
         stats.recordLoss(kind, options: game.options)
         commitChallenge(lastChallengeSummary)
+        if isClimbing, applyClimbLoss() {
+            lastChallengeSummary = climbSummaryFromRecord()
+        }
         updateMissions(active: active, won: false,
                        clean: false, noHint: !usedHintThisGame)
         Self.write(stats, to: Self.statsURL)
@@ -2076,6 +2457,13 @@ final class GameController: ObservableObject {
     /// 결과 패널을 닫는다. 패배는 이 시점에 전적에 남는다.
     func closeResultPanel() {
         commitPendingLoss()
+        if climbState.run?.active == true, game.status != .playing {
+            climbState.pendingOffer = []
+            showWin = false
+            showLost = false
+            startClimbStage()
+            return
+        }
         showWin = false
         showLost = false
     }
@@ -2156,6 +2544,12 @@ final class GameController: ObservableObject {
         case .triPeaks:
             let left = (0..<TriPeaks.slotCount).filter { !game.pile(PileID(.peak, $0)).isEmpty }.count
             return Double(28 - left) / 28.0
+        case .golf:
+            let left = (0..<Golf.columns).reduce(0) { $0 + game.count(PileID(.tableau, $1)) }
+            return Double(35 - left) / 35.0
+        case .yukon:
+            let total = (0..<4).reduce(0) { $0 + game.count(PileID(.foundation, $1)) }
+            return Double(total) / 52.0
         }
     }
 

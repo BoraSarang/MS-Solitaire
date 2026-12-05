@@ -120,6 +120,14 @@ enum GoalTuning {
             time = max(150, 300 - level * 40 - variation * 10)
             // 트라이픽스는 카드 52장을 한 장씩 걷으므로 52이동이 이론 최소다.
             moves = max(54, 82 - level * 8 - variation * 2)
+        case .golf:
+            score = min(300, 220 + level * 20 + variation * 5)
+            time = max(150, 300 - level * 40 - variation * 10)
+            moves = max(36, 52 - level * 4 - variation)
+        case .yukon:
+            score = min(560, 420 + level * 35 + variation * 10)
+            time = max(240, 480 - level * 50 - variation * 10)
+            moves = max(90, 160 - level * 15 - variation * 5)
         }
 
         let third: DailyGoal

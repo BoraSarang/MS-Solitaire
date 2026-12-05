@@ -121,6 +121,8 @@ public enum GameKind: String, CaseIterable, Codable, Sendable {
     case spider
     case pyramid
     case triPeaks
+    case golf
+    case yukon
 
     /// 로컬라이즈 키.
     public var titleKey: String {
@@ -130,6 +132,8 @@ public enum GameKind: String, CaseIterable, Codable, Sendable {
         case .spider: return "game.spider"
         case .pyramid: return "game.pyramid"
         case .triPeaks: return "game.tripeaks"
+        case .golf: return "game.golf"
+        case .yukon: return "game.yukon"
         }
     }
 
@@ -140,6 +144,8 @@ public enum GameKind: String, CaseIterable, Codable, Sendable {
         case .spider: return "game.spider.sub"
         case .pyramid: return "game.pyramid.sub"
         case .triPeaks: return "game.tripeaks.sub"
+        case .golf: return "game.golf.sub"
+        case .yukon: return "game.yukon.sub"
         }
     }
 }

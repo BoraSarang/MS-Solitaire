@@ -30,6 +30,8 @@ enum CollectionAudit {
         case .klondike: return 250_000
         case .freeCell: return 160_000
         case .spider: return 300_000
+        case .golf: return 80_000
+        case .yukon: return 250_000
         }
     }
     static func maxAttempts(for kind: GameKind, options: GameOptions) -> Int {
@@ -39,6 +41,8 @@ enum CollectionAudit {
         case .spider: return 96
         case .pyramid: return 96
         case .triPeaks: return 96
+        case .golf: return 96
+        case .yukon: return 96
         }
     }
 

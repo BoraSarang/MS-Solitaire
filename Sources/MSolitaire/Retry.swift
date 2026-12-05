@@ -212,6 +212,7 @@ enum RetryCatalog {
         case .collection: return 2
         case .weekly: return 3
         case .puzzle: return 4
+        case .climb: return 5
         }
     }
 

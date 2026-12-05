@@ -11,7 +11,7 @@ struct DailyView: View {
 
     private let gold = Color(hex: "#B8860B")
 
-    /// 달력에서 고른 날짜. 범위(지난달 1일~오늘)를 벗어나면 화면에 들어올 때 오늘로 맞춘다.
+    /// 달력에서 고른 날짜. 범위(두 달 전 1일~오늘)를 벗어나면 화면에 들어올 때 오늘로 맞춘다.
     /// 시작 날짜는 `controller.dailyLandingDay`가 정한다(명시한 날짜 → 결과 복귀 → 진행 중 도전 → 오늘).
     @State private var selectedDay: String
     @State private var showCalendar = false
@@ -749,7 +749,7 @@ struct DailyView: View {
 
 // MARK: - 날짜 선택 달력
 
-/// 지난달 1일부터 오늘까지 고를 수 있는 작은 달력.
+/// 두 달 전 1일부터 오늘까지 고를 수 있는 작은 달력.
 /// 날짜마다 승리 진행을 점으로 표시하고, 고르면 그 날짜의 도전 목록으로 돌아간다.
 struct DailyCalendarView: View {
     @ObservedObject var controller: GameController

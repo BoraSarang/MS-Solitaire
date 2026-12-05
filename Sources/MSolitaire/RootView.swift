@@ -357,6 +357,7 @@ struct RootView: View {
         case .collection: return "square.stack.3d.up"
         case .weekly: return "flag.2.crossed"
         case .puzzle: return "puzzlepiece.extension"
+        case .climb: return "figure.stairs"
         }
     }
 
@@ -489,12 +490,22 @@ struct RootView: View {
                     }
 
                     if let summary = controller.lastChallengeSummary {
-                        Button {
-                            controller.returnToChallengeList()
-                        } label: {
-                            Text(backLabel(summary.mode))
+                        let choosingRelic = summary.mode == .climb && !summary.climbOffer.isEmpty
+                        if !choosingRelic {
+                            Button {
+                                controller.returnToChallengeList()
+                            } label: {
+                                Text(backLabel(summary.mode))
+                            }
+                            .buttonStyle(PanelButtonStyle(prominent: true))
+                        } else {
+                            Button {
+                                controller.skipClimbRelic()
+                            } label: {
+                                Text(L("climb.skip"))
+                            }
+                            .buttonStyle(PanelButtonStyle(prominent: false))
                         }
-                        .buttonStyle(PanelButtonStyle(prominent: true))
 
                         if summary.mode == .weekly {
                             if summary.weeklyCompleted {
@@ -573,6 +584,7 @@ struct RootView: View {
         case .daily, .event: return L("action.backDaily")
         case .weekly: return L("weekly.back")
         case .puzzle: return L("puzzle.back")
+        case .climb: return L("climb.back")
         }
     }
 
@@ -648,8 +660,7 @@ struct RootView: View {
                 }
             }
 
-            if summary.weeklyStage > 0 || controller.lastAlbumCard != nil {
-                HStack(spacing: 6) {
+            if summary.weeklyStage > 0 || controller.lastAlbumCard != nil {                HStack(spacing: 6) {
                     if summary.weeklyStage > 0 {
                         bonusChip(icon: "flag.2.crossed",
                                   text: LF("weekly.stage.chip", summary.weeklyStage,
@@ -670,6 +681,10 @@ struct RootView: View {
                     Spacer(minLength: 0)
                 }
             }
+
+            if let climb = summary.climbSummary {
+                climbSummaryBlock(climb, offer: summary.climbOffer)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -682,6 +697,48 @@ struct RootView: View {
                         .stroke(Palette.chromeLine.opacity(0.22), lineWidth: 1)
                 )
         )
+    }
+
+    private func climbSummaryBlock(_ climb: ClimbSummary, offer: [ClimbRelic]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                bonusChip(icon: "figure.stairs",
+                          text: LF("climb.lap.chip", climb.lap), done: true)
+                bonusChip(icon: "checkmark.circle.fill",
+                          text: LF("climb.wins.chip", climb.wins), done: true)
+                bonusChip(icon: "star.fill",
+                          text: "\(climb.score)", done: true)
+                if climb.newBestScore { bonusChip(icon: "trophy.fill", text: L("climb.best"), done: true) }
+                Spacer(minLength: 0)
+            }
+            if !offer.isEmpty {
+                Text(L("climb.relic.pick"))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Palette.textDim)
+                HStack(spacing: 6) {
+                    ForEach(offer, id: \.self) { relic in
+                        Button {
+                            controller.chooseClimbRelic(relic)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: relic.symbol)
+                                    .font(.system(size: 9, weight: .semibold))
+                                Text(L(relic.titleKey))
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 7)
+                            .frame(height: 22)
+                            .background(Capsule().fill(Palette.accent.opacity(0.14)))
+                            .foregroundStyle(Palette.accent)
+                        }
+                        .buttonStyle(.plain)
+                        .help(L(relic.detailKey))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
     }
 
     private func bonusChip(icon: String, text: String, done: Bool) -> some View {

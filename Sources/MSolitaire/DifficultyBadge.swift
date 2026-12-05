@@ -40,6 +40,10 @@ enum GameDifficulty {
             return 1
         case .triPeaks:
             return 0
+        case .golf:
+            return 1
+        case .yukon:
+            return 2
         }
     }
 }

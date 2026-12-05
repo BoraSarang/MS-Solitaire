@@ -250,6 +250,10 @@ struct DailyChallenge: Equatable, Sendable {
             baseScore = 250; step = 100; baseTime = 240; baseMoves = 40
         case .triPeaks:
             baseScore = 200; step = 60; baseTime = 240; baseMoves = 60
+        case .golf:
+            baseScore = 250; step = 50; baseTime = 240; baseMoves = 45
+        case .yukon:
+            baseScore = 500; step = 100; baseTime = 360; baseMoves = 120
         }
 
         var score = baseScore + variation * step
@@ -302,7 +306,8 @@ struct DailyEvent: Equatable, Sendable {
 
     static func make(day: String) -> DailyEvent {
         let ordinal = DailyClock.dayOrdinal(day)
-        let index = ((ordinal % 5) + 5) % 5
+        let count = GameKind.allCases.count
+        let index = ((ordinal % count) + count) % count
         let kind = GameKind.allCases[index]
         let seed = DailyClock.seed("event|\(day)|\(kind.rawValue)")
 
@@ -388,7 +393,7 @@ enum DailyDayStatus: String, Sendable {
     case failed
     /// 일부 게임만 이김.
     case partial
-    /// 다섯 게임을 모두 이김.
+    /// 모든 게임을 이김.
     case cleared
 }
 
@@ -597,6 +602,7 @@ enum ChallengeMode: String, Codable, Sendable {
     case collection
     case weekly
     case puzzle
+    case climb
 }
 
 struct ActiveChallenge: Codable, Equatable, Sendable {
@@ -631,6 +637,10 @@ struct ChallengeSummary: Equatable, Sendable {
     var weeklyChestStars: Int = 0
     /// 퍼즐 기준 이동 수. 0이면 퍼즐이 아니다.
     var puzzlePar: Int = 0
+    /// 무한 등반 결과 표시용. nil이면 등반이 아니다.
+    var climbSummary: ClimbSummary? = nil
+    /// 승리 후 결과 패널에서 고를 유물 3개.
+    var climbOffer: [ClimbRelic] = []
 }
 
 struct ActiveChallengeInfo: Equatable, Sendable {
@@ -642,4 +652,6 @@ struct ActiveChallengeInfo: Equatable, Sendable {
     let difficultyTier: Int
     /// 일일 도전에만 붙는 오늘의 변형.
     var twist: DailyTwist? = nil
+    /// 무한 등반 진행 정보. nil이면 등반이 아니다.
+    var climb: ClimbRun? = nil
 }
