@@ -462,24 +462,71 @@ struct BoardView: View {
 
     private func drawHint(_ ctx: inout GraphicsContext) {
         guard let hint = controller.hint else { return }
-        var rects: [CGRect] = []
+        // 힌트는 "카드 1장"이 아니라 실제로 옮겨질 묶음 전체를 보여준다.
+        // 카드 1장 크기로 강조하면 28pt씩 겹친 아래 카드들의 상단을 덮어
+        // 여러 장이 선택된 것처럼 보인다(유콘 4·3·7·J 사례).
+        var source: CGRect?
         if let from = hint.from {
-            if let index = hint.cardIndex,
-               let rect = layout.cards.first(where: { $0.pile == from && $0.index == index })?.rect {
-                rects.append(rect)
-            } else if let rect = layout.rect(of: from) {
-                rects.append(rect)
+            if let index = hint.cardIndex {
+                source = layout.selectionRect(pile: from, index: index)
+            } else {
+                source = layout.rect(of: from)
             }
         }
-        if let to = hint.to, to != hint.from, let rect = layout.rect(of: to) {
-            rects.append(rect)
+        var target: CGRect?
+        if let to = hint.to, to != hint.from {
+            target = layout.rect(of: to)
         }
-        if let partner = hint.partner, let rect = layout.rect(of: partner) {
-            rects.append(rect)
+
+        if let source {
+            let outer = source.insetBy(dx: -2, dy: -2)
+            ctx.fill(Path(roundedRect: outer, cornerRadius: Metrics.cardRadius + 2),
+                     with: .color(Palette.accent.opacity(0.10)))
+            drawHighlight(&ctx, rect: source, color: Palette.accent, lineWidth: 3)
         }
-        for rect in rects {
+        if let target {
+            let outer = target.insetBy(dx: -2, dy: -2)
+            ctx.fill(Path(roundedRect: outer, cornerRadius: Metrics.cardRadius + 2),
+                     with: .color(Palette.accent.opacity(0.22)))
+            drawHighlight(&ctx, rect: target, color: Palette.accent, lineWidth: 3)
+            if let source { drawHintArrow(&ctx, from: source, to: target) }
+        }
+        if let partner = hint.partner, partner != hint.from, partner != hint.to,
+           let rect = layout.rect(of: partner) {
             drawHighlight(&ctx, rect: rect, color: Palette.accent, lineWidth: 3)
         }
+    }
+
+    /// 출발 묶음에서 목적지까지 점선 화살표. 목적지가 카드 사이에 묻히지 않게 한다.
+    private func drawHintArrow(_ ctx: inout GraphicsContext, from: CGRect, to: CGRect) {
+        let fromCenter = CGPoint(x: from.midX, y: from.midY)
+        let toCenter = CGPoint(x: to.midX, y: to.midY)
+        let start: CGPoint
+        let end: CGPoint
+        if abs(toCenter.x - fromCenter.x) > (from.width + to.width) / 2 {
+            let rightward = toCenter.x > fromCenter.x
+            start = CGPoint(x: rightward ? from.maxX : from.minX, y: fromCenter.y)
+            end = CGPoint(x: rightward ? to.minX : to.maxX, y: toCenter.y)
+        } else {
+            let downward = toCenter.y > fromCenter.y
+            start = CGPoint(x: fromCenter.x, y: downward ? from.maxY : from.minY)
+            end = CGPoint(x: toCenter.x, y: downward ? to.minY : to.maxY)
+        }
+        var line = Path()
+        line.move(to: start)
+        line.addLine(to: end)
+        ctx.stroke(line, with: .color(Palette.accent.opacity(0.9)),
+                   style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [7, 5]))
+        let angle = atan2(end.y - start.y, end.x - start.x)
+        let head: CGFloat = 11
+        var arrowHead = Path()
+        arrowHead.move(to: CGPoint(x: end.x - head * cos(angle - .pi / 7),
+                                   y: end.y - head * sin(angle - .pi / 7)))
+        arrowHead.addLine(to: end)
+        arrowHead.addLine(to: CGPoint(x: end.x - head * cos(angle + .pi / 7),
+                                      y: end.y - head * sin(angle + .pi / 7)))
+        ctx.stroke(arrowHead, with: .color(Palette.accent),
+                   style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
     }
 
     private func drawStockCount(_ ctx: inout GraphicsContext, count: Int, rect: CGRect) {

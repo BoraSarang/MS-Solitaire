@@ -66,7 +66,7 @@
 "confirm.reset.title" = "통계를 초기화할까요?";
 "confirm.reset.body" = "되돌릴 수 없습니다.";
 
-"msg.hint" = "강조된 카드를 움직이세요.";
+"msg.hint" = "강조된 카드를 표시된 자리로 옮기세요.";
 "msg.hint.stock" = "옮길 카드가 없습니다. 스톡을 넘기세요.";
 "msg.hint.none" = "둘 수 있는 수가 없습니다.";
 "msg.spider.empty" = "모든 열을 채운 뒤에 배분하세요.";
