@@ -1238,6 +1238,52 @@ final class GameController: ObservableObject {
         saveChallenges()
     }
 
+    /// 상단 '지금 하는 모험' 칩. 진행 중인 도전이 없어도 살아 있는 등반 런은 보여 준다.
+    var activePlayInfo: ActivePlayInfo? {
+        if let active = activeChallenge, game.status == .playing {
+            switch active.mode {
+            case .daily:
+                return ActivePlayInfo(mode: .daily, title: L("daily.title"),
+                                      chipTitle: L("play.now.daily"), paused: false)
+            case .event:
+                let title = L(DailyEvent.make(day: active.id).titleKey)
+                return ActivePlayInfo(mode: .event, title: title,
+                                      chipTitle: L("play.now.event"), paused: false)
+            case .collection:
+                let title = CollectionCatalog.challenge(id: active.id)
+                    .map { collectionTitle($0.collection, $0.challenge) }
+                    ?? L("collection.attempt")
+                return ActivePlayInfo(mode: .collection, title: title,
+                                      chipTitle: L("play.now.collection"), paused: false)
+            case .weekly:
+                guard let parsed = WeeklyPlan.parseStageID(active.id) else {
+                    return ActivePlayInfo(mode: .weekly, title: L("weekly.attempt"),
+                                          chipTitle: L("weekly.attempt"), paused: false)
+                }
+                let plan = WeeklyPlan.make(weekStart: parsed.weekStart)
+                guard parsed.stage < plan.stages.count else {
+                    return ActivePlayInfo(mode: .weekly, title: L("weekly.attempt"),
+                                          chipTitle: L("weekly.attempt"), paused: false)
+                }
+                return ActivePlayInfo(mode: .weekly,
+                                      title: weeklyStageTitle(plan.stages[parsed.stage]),
+                                      chipTitle: LF("play.now.weekly", parsed.stage + 1),
+                                      paused: false)
+            case .puzzle:
+                let title = PuzzleCatalog.puzzle(id: active.id)?.name ?? L("puzzle.attempt")
+                return ActivePlayInfo(mode: .puzzle, title: title,
+                                      chipTitle: L("play.now.puzzle"), paused: false)
+            case .climb:
+                break
+            }
+        }
+        guard let run = climbState.run, run.active else { return nil }
+        return ActivePlayInfo(mode: .climb,
+                              title: LF("climb.stage.title", run.wins + 1),
+                              chipTitle: LF("play.now.climb", run.wins + 1),
+                              paused: run.paused)
+    }
+
     var activeChallengeInfo: ActiveChallengeInfo? {
         if activeChallenge == nil, let run = climbState.run, run.active,
            !run.paused, game.status == .playing {
@@ -1512,6 +1558,52 @@ final class GameController: ObservableObject {
     func openJourney(_ tab: JourneyTab) {
         journeyTab = tab
         showJourney = true
+    }
+
+    /// 지금 하는 모험으로 돌아간다.
+    /// 모험 시트가 열려 있으면 닫아 판을 보이게 하고, 이미 판 위라면 해당 모험 목록을 연다.
+    /// 일시정지한 등반은 단계를 다시 배분해 이어하고, 진행 중인 모험이 없으면 모험(주간)을 연다.
+    func resumeActivePlay() {
+        guard let info = activePlayInfo else {
+            openJourney(.weekly)
+            return
+        }
+        if showJourney || showDaily || showCollections || showStarClub {
+            dismissPlaySheets()
+            return
+        }
+        if info.mode == .climb, let run = climbState.run, run.active, run.paused {
+            resumeClimb()
+            return
+        }
+        openActivePlayHub()
+    }
+
+    /// 진행 중인 모험의 목록 화면을 연다. 주간·퍼즐·등반은 모험 시트, 수집은 컬렉션 시트.
+    func openActivePlayHub() {
+        switch activePlayInfo?.mode {
+        case .weekly:
+            openJourney(.weekly)
+        case .puzzle:
+            openJourney(.puzzles)
+        case .climb:
+            openJourney(.climb)
+        case .collection:
+            showCollections = true
+        case .daily, .event:
+            showDaily = true
+        case nil:
+            openJourney(.weekly)
+        }
+    }
+
+    /// 보드 위에 겹친 모험 관련 시트를 닫아 현재 판을 보이게 한다.
+    private func dismissPlaySheets() {
+        showJourney = false
+        showDaily = false
+        showCollections = false
+        showStarClub = false
+        bump()
     }
 
     // MARK: 재도전

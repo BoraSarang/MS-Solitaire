@@ -687,3 +687,13 @@
 "msg.climb.relic" = "Choose a relic";
 "msg.climb.nohint" = "No hints left this stage";
 "msg.climb.noundo" = "No undos left this stage";
+
+/* ── Current play chip ── */
+"play.now.weekly" = "Weekly %d";
+"play.now.puzzle" = "Puzzle";
+"play.now.climb" = "Climb %d";
+"play.now.daily" = "Daily";
+"play.now.event" = "Event";
+"play.now.collection" = "Collection";
+"play.now.help" = "Return to your current adventure";
+"play.hub" = "Open adventure hub";

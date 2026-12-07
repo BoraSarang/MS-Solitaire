@@ -687,3 +687,13 @@
 "msg.climb.relic" = "유물을 고르세요";
 "msg.climb.nohint" = "이번 단계의 힌트를 모두 썼습니다";
 "msg.climb.noundo" = "이번 단계의 되돌리기를 모두 썼습니다";
+
+/* ── 지금 하는 모험 칩 ── */
+"play.now.weekly" = "주간 %d단계";
+"play.now.puzzle" = "퍼즐";
+"play.now.climb" = "등반 %d단계";
+"play.now.daily" = "오늘 도전";
+"play.now.event" = "이벤트";
+"play.now.collection" = "컬렉션";
+"play.now.help" = "지금 하는 모험으로 돌아가기";
+"play.hub" = "모험 목록 보기";

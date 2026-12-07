@@ -2984,7 +2984,28 @@ enum SelfTest {
                "주간 배너 라벨")
         expect(controller.activeChallengeInfo?.goals == stage.goals, "주간 배너 목표")
         expect(!controller.showJourney, "주간 시작 시 시트 닫힘")
+        expect(controller.activePlayInfo?.mode == .weekly
+               && controller.activePlayInfo?.chipTitle == LF("play.now.weekly", 1),
+               "칩: 주간 단계 표시")
+        controller.openActivePlayHub()
+        expect(controller.showJourney && controller.journeyTab == .weekly,
+               "칩: 주간 목록 열기")
+        controller.resumeActivePlay()
+        expect(!controller.showJourney && controller.activeChallenge?.mode == .weekly,
+               "칩: 목록 닫고 판으로")
+        controller.resumeActivePlay()
+        expect(controller.showJourney && controller.journeyTab == .weekly,
+               "칩: 판 위에서 주간 목록 열기")
+        controller.resumeActivePlay()
         controller.newGame(kind: .klondike)
+        controller.startCollectionChallenge(id: "game.klondike#0")
+        expect(controller.activePlayInfo?.mode == .collection
+               && controller.activePlayInfo?.chipTitle == L("play.now.collection"),
+               "칩: 컬렉션 표시")
+        controller.resumeActivePlay()
+        expect(controller.showCollections, "칩: 컬렉션 목록 열기")
+        controller.resumeActivePlay()
+        expect(!controller.showCollections, "칩: 컬렉션 목록 닫고 판으로")
 
         // 퍼즐: 클론다이크 고정 판을 이겨 기록·앨범 카드까지 확인
         guard let puzzle = PuzzleCatalog.puzzle(id: "puzzle.klondike#0") else {
@@ -3135,12 +3156,22 @@ enum SelfTest {
         controller.pauseClimb()
         expect(!controller.isClimbing && controller.climbRun?.paused == true,
                "등반: 일시정지")
-        controller.resumeClimb()
-        expect(controller.isClimbing, "등반: 재개")
+        expect(controller.activePlayInfo?.mode == .climb
+               && controller.activePlayInfo?.paused == true,
+               "칩: 일시정지 등반 표시")
+        controller.resumeActivePlay()
+        expect(controller.isClimbing && !controller.showJourney, "칩: 일시정지 등반 재개")
+        controller.openJourney(.weekly)
+        controller.resumeActivePlay()
+        expect(controller.isClimbing && !controller.showJourney,
+               "칩: 진행 중 등반은 시트만 닫기")
         controller.startClimb(daily: true)
         expect(controller.climbRun?.daily == controller.today, "등반: 일일 등반 날짜")
         controller.abandonClimb()
         expect(controller.climbRun == nil, "등반: 포기")
+        controller.resumeActivePlay()
+        expect(controller.showJourney && controller.journeyTab == .weekly,
+               "칩: 진행 없으면 모험 열기")
     }
 
     private static func checkChallengePersistence() {
