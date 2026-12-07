@@ -88,6 +88,11 @@ Requires macOS 14+ and Xcode command line tools.
 
 ## Status
 
+v0.8.2 — the top bar now shows the adventure you are playing (weekly, puzzle, climb, daily, event, or collection)
+as a compact chip. Clicking it returns to that list, and a paused climb resumes its next stage; the bottom
+Adventure button and ⌘J do the same. Yukon hints outline the whole run being moved and draw a dotted arrow
+to its destination, and the daily screen fits its header, date chips, and seven game rows into a 720pt window.
+
 v0.7.9 — sheets now fit small windows: their height follows the window (or screen) and long content scrolls, so the
 daily, collections, adventure, and help sheets are no longer cut off. Spades and clubs are filled as one path with
 multiple subpaths instead of a boolean union, and the club stem is slightly flared, removing the hairline seam and
@@ -125,10 +130,10 @@ a rotating daily event,
 a 52-card album, a 15-puzzle par lab, and six game ranks),
 the Star Club (20 levels, honor I–X, 8 tables, 8 card backs, 19 badges),
 collections (5 game + 8 mixed, 80 challenges with every seed verified winnable),
-restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, card animations, and synthesized sound effects.
+restart-the-same-deal, return-to-challenge-list, auto-move/auto-clear, an active-adventure chip that returns to the run in progress, card animations, and synthesized sound effects.
 Card art draws spades/clubs as one filled path (no light seam inside a pip) and keeps the corner index suit clear of the first pip.
-Rules tests 29/29, headless UI/state self-test 802/802, 45 reference screenshots.
-The app is installed at `~/Applications/MS-Solitaire.app` (v0.7.9, build 23).
+Rules tests 47/47, headless UI/state self-test 998/998, 45 reference screenshots.
+The app is installed at `~/Applications/MS-Solitaire.app` (v0.8.2, build 38).
 
 ## Install
 
