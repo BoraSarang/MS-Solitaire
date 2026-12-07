@@ -655,3 +655,14 @@ struct ActiveChallengeInfo: Equatable, Sendable {
     /// 무한 등반 진행 정보. nil이면 등반이 아니다.
     var climb: ClimbRun? = nil
 }
+
+/// 보드 상단의 '지금 하는 모험' 칩 요약. 일시정지한 등반도 포함한다.
+struct ActivePlayInfo: Equatable, Sendable {
+    let mode: ChallengeMode
+    /// 전체 이름. 칩 도움말·접근성에 쓴다.
+    let title: String
+    /// 칩에 표시하는 짧은 이름.
+    let chipTitle: String
+    /// 일시정지한 등반. 누르면 단계를 다시 배분해 이어한다.
+    let paused: Bool
+}

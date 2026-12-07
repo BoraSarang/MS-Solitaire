@@ -140,6 +140,8 @@ struct RootView: View {
 
             Spacer(minLength: 12)
 
+            activePlayChip
+
             dailyChip
                 .padding(.trailing, 4)
 
@@ -209,6 +211,44 @@ struct RootView: View {
                 .foregroundStyle(Palette.textPrimary)
         }
         .frame(width: width, alignment: .trailing)
+    }
+
+    // MARK: 지금 하는 모험
+
+    /// 진행 중인 모험을 보드에 표시하고, 누르면 그 판으로 돌아간다.
+    @ViewBuilder
+    private var activePlayChip: some View {
+        if let info = controller.activePlayInfo {
+            Button {
+                controller.resumeActivePlay()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: bannerSymbol(info.mode))
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(info.chipTitle)
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                    Image(systemName: info.paused ? "pause.fill" : "arrow.uturn.backward")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(info.paused ? Palette.accent : Palette.textDim)
+                }
+                .foregroundStyle(Palette.accent)
+                .padding(.horizontal, 9)
+                .frame(height: 26)
+                .background(Capsule().fill(Palette.accent.opacity(0.14)))
+                .overlay(Capsule().stroke(Palette.accent.opacity(0.42), lineWidth: 1))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(ChipPressStyle())
+            .help(info.paused ? L("climb.resume") : L("play.now.help"))
+            .accessibilityLabel("\(L("play.now.help")) · \(info.title)")
+            .contextMenu {
+                Button(L("play.hub")) {
+                    controller.openActivePlayHub()
+                }
+            }
+            .padding(.trailing, 4)
+        }
     }
 
     // MARK: 오늘의 도전
@@ -330,6 +370,20 @@ struct RootView: View {
 
             Spacer(minLength: 8)
 
+            if info.mode != .daily && info.mode != .event {
+                Button {
+                    controller.openActivePlayHub()
+                } label: {
+                    Image(systemName: "list.bullet")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(width: 24, height: 20)
+                        .background(Capsule().fill(Color.white.opacity(0.10)))
+                }
+                .buttonStyle(.plain)
+                .help(L("play.hub"))
+            }
+
             Button {
                 controller.showDaily = true
             } label: {
@@ -430,7 +484,7 @@ struct RootView: View {
                 controller.showStats = true
             }
             ChromeButton(title: L("action.journey"), systemImage: "map") {
-                controller.openJourney(.weekly)
+                controller.resumeActivePlay()
             }
             ChromeButton(title: L("action.collections"), systemImage: "square.stack.3d.up") {
                 controller.showCollections = true
@@ -802,5 +856,15 @@ struct PanelButtonStyle: ButtonStyle {
                     .fill(prominent ? Palette.accent : Color.white.opacity(0.12))
             )
             .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+/// 상단 칩용. 클릭이 먹었는지 보이도록 살짝 눌리는 느낌만 준다.
+struct ChipPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }

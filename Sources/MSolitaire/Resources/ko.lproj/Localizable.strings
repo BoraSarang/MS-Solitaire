@@ -66,7 +66,7 @@
 "confirm.reset.title" = "통계를 초기화할까요?";
 "confirm.reset.body" = "되돌릴 수 없습니다.";
 
-"msg.hint" = "강조된 카드를 움직이세요.";
+"msg.hint" = "강조된 카드를 표시된 자리로 옮기세요.";
 "msg.hint.stock" = "옮길 카드가 없습니다. 스톡을 넘기세요.";
 "msg.hint.none" = "둘 수 있는 수가 없습니다.";
 "msg.spider.empty" = "모든 열을 채운 뒤에 배분하세요.";
@@ -687,3 +687,13 @@
 "msg.climb.relic" = "유물을 고르세요";
 "msg.climb.nohint" = "이번 단계의 힌트를 모두 썼습니다";
 "msg.climb.noundo" = "이번 단계의 되돌리기를 모두 썼습니다";
+
+/* ── 지금 하는 모험 칩 ── */
+"play.now.weekly" = "주간 %d단계";
+"play.now.puzzle" = "퍼즐";
+"play.now.climb" = "등반 %d단계";
+"play.now.daily" = "오늘 도전";
+"play.now.event" = "이벤트";
+"play.now.collection" = "컬렉션";
+"play.now.help" = "지금 하는 모험으로 돌아가기";
+"play.hub" = "모험 목록 보기";
