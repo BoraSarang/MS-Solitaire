@@ -51,8 +51,9 @@ struct DailyView: View {
     }
 
     /// 시트 본문. 창이 작으면 스크롤되고, 스냅숏에서는 그대로 한 장에 담긴다.
+    /// 임무 카드가 있는 날에도 게임 7개가 720pt 안에 들어오도록 행 간격을 압축한다.
     private var content: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
             eventCard
             if isToday { missionCard }
             HStack(alignment: .firstTextBaseline) {
@@ -74,7 +75,7 @@ struct DailyView: View {
                     .foregroundStyle(.secondary)
                 failedOnlyToggle
             }
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 ForEach(visibleKinds, id: \.self) { kind in
                     gameRow(kind)
                 }
@@ -86,7 +87,7 @@ struct DailyView: View {
                         .padding(.vertical, 10)
                 }
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(L("daily.range.note"))
                 Text(L("daily.practice.note"))
                 Text(L("daily.extras.note"))
@@ -97,120 +98,129 @@ struct DailyView: View {
         }
         .padding(.horizontal, 22)
         .padding(.top, 2)
-        .padding(.bottom, 16)
+        .padding(.bottom, 14)
     }
 
     // MARK: 머리말
 
+    /// 제목·별/연속/닫기 한 줄, 날짜 이동·변형 한 줄, 상태 막대 한 줄.
+    /// 날짜 줄이 폭을 다 쓰므로 좁은 시트에서도 날짜·변형 칩이 잘리지 않는다.
     private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 10) {
                 Text(L("daily.title"))
                     .font(.system(size: 20, weight: .bold))
 
-                HStack(spacing: 6) {
-                    dayStepButton(system: "chevron.left",
-                                  enabled: controller.canPlayDaily(
-                                    day: DailyClock.offset(day, by: -1))) {
-                        selectedDay = DailyClock.offset(day, by: -1)
-                    }
+                Spacer(minLength: 8)
 
-                    Button {
-                        showCalendar = true
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(DailyClock.display(day: day))
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(.primary)
-                            Image(systemName: "calendar")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 9)
-                        .frame(height: 24)
-                        .background(Capsule().fill(Color.secondary.opacity(0.10)))
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("daily.calendar.title"))
-                    .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
-                        DailyCalendarView(controller: controller,
-                                          selectedDay: $selectedDay,
-                                          isPresented: $showCalendar)
-                    }
-
-                    dayStepButton(system: "chevron.right",
-                                  enabled: controller.canPlayDaily(
-                                    day: DailyClock.offset(day, by: 1))) {
-                        selectedDay = DailyClock.offset(day, by: 1)
-                    }
-
-                    if !isToday {
-                        Button {
-                            selectedDay = controller.today
-                        } label: {
-                            Text(L("daily.today"))
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.chromeLine)
-                                .padding(.horizontal, 8)
-                                .frame(height: 22)
-                                .background(Capsule().fill(Palette.chromeLine.opacity(0.14)))
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    passChip
-                    twistChip
-                }
-
-                gameStatusBar
-                    .opacity(summary.status == .none ? 0 : 1)
-            }
-
-            Spacer(minLength: 4)
-
-            HStack(spacing: 5) {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(gold)
-                Text("\(controller.dailyStars(on: day))/\(controller.dailyStarsPossible)")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                Text(L(isToday ? "daily.stars.today" : "daily.stars.date"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(gold.opacity(0.12)))
-
-            if controller.dailyStreak > 0 {
-                HStack(spacing: 4) {
-                    Image(systemName: "flame.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                    Text(LF("daily.streak", controller.dailyStreak))
-                        .font(.system(size: 11, weight: .medium))
+                HStack(spacing: 5) {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(gold)
+                    Text("\(controller.dailyStars(on: day))/\(controller.dailyStarsPossible)")
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    Text(L(isToday ? "daily.stars.today" : "daily.stars.date"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 26)
-                .background(Capsule().fill(Color.orange.opacity(0.10)))
+                .background(Capsule().fill(gold.opacity(0.12)))
+                .fixedSize(horizontal: true, vertical: false)
+
+                if controller.dailyStreak > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.orange)
+                        Text(LF("daily.streak", controller.dailyStreak))
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 26)
+                    .background(Capsule().fill(Color.orange.opacity(0.10)))
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+
+                Button {
+                    dismiss()
+                } label: {
+                    Text(L("action.close"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(Capsule().fill(Color.secondary.opacity(0.10)))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.defaultAction)
             }
 
-            Button {
-                dismiss()
-            } label: {
-                Text(L("action.close"))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
+            HStack(spacing: 6) {
+                dayStepButton(system: "chevron.left",
+                              enabled: controller.canPlayDaily(
+                                day: DailyClock.offset(day, by: -1))) {
+                    selectedDay = DailyClock.offset(day, by: -1)
+                }
+
+                Button {
+                    showCalendar = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(DailyClock.display(day: day))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Image(systemName: "calendar")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 9)
                     .frame(height: 24)
                     .background(Capsule().fill(Color.secondary.opacity(0.10)))
+                }
+                .buttonStyle(.plain)
+                .layoutPriority(1)
+                .help(L("daily.calendar.title"))
+                .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
+                    DailyCalendarView(controller: controller,
+                                      selectedDay: $selectedDay,
+                                      isPresented: $showCalendar)
+                }
+
+                dayStepButton(system: "chevron.right",
+                              enabled: controller.canPlayDaily(
+                                day: DailyClock.offset(day, by: 1))) {
+                    selectedDay = DailyClock.offset(day, by: 1)
+                }
+
+                if !isToday {
+                    Button {
+                        selectedDay = controller.today
+                    } label: {
+                        Text(L("daily.today"))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Palette.chromeLine)
+                            .padding(.horizontal, 8)
+                            .frame(height: 22)
+                            .background(Capsule().fill(Palette.chromeLine.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                passChip
+                twistChip
+
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.defaultAction)
+
+            gameStatusBar
+                .opacity(summary.status == .none ? 0 : 1)
         }
         .padding(.horizontal, 22)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
+        .padding(.top, 10)
+        .padding(.bottom, 6)
     }
 
     private func dayStepButton(system: String, enabled: Bool,
@@ -234,6 +244,7 @@ struct DailyView: View {
                 .font(.system(size: 9, weight: .bold))
             Text(LF("daily.twist.chip", L(twist.titleKey)))
                 .font(.system(size: 10, weight: .medium))
+                .lineLimit(1)
         }
         .foregroundStyle(gold)
         .padding(.horizontal, 7)
@@ -261,6 +272,7 @@ struct DailyView: View {
         return Text(text)
             .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(color)
+            .lineLimit(1)
             .padding(.horizontal, 7)
             .frame(height: 20)
             .background(Capsule().fill(color.opacity(0.11)))
@@ -364,7 +376,7 @@ struct DailyView: View {
             }
             .frame(width: 46, height: 46)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(L(event.titleKey))
                         .font(.system(size: 16, weight: .bold))
@@ -404,7 +416,7 @@ struct DailyView: View {
                 }
             }
         }
-        .padding(12)
+        .padding(9)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(LinearGradient(colors: [gold.opacity(0.14), gold.opacity(0.04)],
@@ -437,7 +449,7 @@ struct DailyView: View {
             }
             .frame(width: 46, height: 46)
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Text(L("mission.title"))
                         .font(.system(size: 15, weight: .bold))
@@ -467,7 +479,7 @@ struct DailyView: View {
                 }
             }
         }
-        .padding(12)
+        .padding(9)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(LinearGradient(colors: [Color(hex: "#2E7D4F").opacity(0.13),
@@ -521,7 +533,7 @@ struct DailyView: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 7)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 8)
@@ -545,7 +557,7 @@ struct DailyView: View {
         let active = controller.isActiveDaily(kind: kind, day: day)
 
         return HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 7) {
                     Text(L(kind.titleKey))
                         .font(.system(size: 13, weight: .semibold))
@@ -602,7 +614,7 @@ struct DailyView: View {
             .frame(width: 148, alignment: .trailing)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.vertical, 5)
         .background(
             RoundedRectangle(cornerRadius: 10)
                 .fill(Color(nsColor: .controlBackgroundColor))
