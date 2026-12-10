@@ -183,7 +183,7 @@ final class CoreTests: XCTestCase {
         XCTAssertFalse(game.canDealStock)
     }
 
-    func testSpiderStockLockedForeverEndsGame() {
+    func testSpiderStockLockedForeverButPlayableContinues() {
         let game = Spider(seed: 123, options: .standard)
         clear(game)
         put(game, .stock, 0, (0..<10).map { _ in card(.ace, .spades, up: false) })
@@ -191,6 +191,19 @@ final class CoreTests: XCTestCase {
         put(game, .tableau, 1, [card(.eight, .spades)])
         // 탁자 2장으로는 10열을 모두 채울 수 없으므로 스톡 10장은 영구히 잠긴다.
         XCTAssertTrue(game.isStockLockedForever)
+        // 그래도 8을 9 위로 옮길 수 있으므로 패배가 아니다(MS Solitaire Collection 동작).
+        XCTAssertEqual(game.hint()?.action.rawValue, "move")
+        game.refreshStatus()
+        XCTAssertEqual(game.status, .playing)
+    }
+
+    func testSpiderNoMovesEndsGame() {
+        let game = Spider(seed: 123, options: .standard)
+        clear(game)
+        put(game, .tableau, 0, [card(.nine, .spades)])
+        put(game, .tableau, 1, [card(.nine, .hearts)])
+        put(game, .tableau, 2, [card(.nine, .diamonds)])
+        // 스톡이 비었고 9끼리는 내려놓을 수 없다. 빈 열로 통째로 옮기는 것도 무진전 수.
         XCTAssertEqual(game.hint()?.action.rawValue, "none")
         game.refreshStatus()
         XCTAssertEqual(game.status, .lost)

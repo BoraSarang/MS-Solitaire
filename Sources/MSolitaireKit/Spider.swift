@@ -154,8 +154,7 @@ public final class Spider: BaseGame {
     // MARK: 힌트
 
     public override func hint() -> Hint? {
-        // 스톡이 영구히 잠긴 판에서는 의미 없는 수를 권하지 않는다.
-        if isStockLockedForever { return Hint(action: .none) }
+        // 스톡이 잠겼더라도 탁자 이동은 계속 가능하므로 힌트를 제공한다.
         var candidates: [HintCandidate] = []
 
         for t in tableauIDs {
@@ -207,6 +206,8 @@ public final class Spider: BaseGame {
 
     public override func refreshStatus() {
         guard status == .playing else { return }
-        if isStockLockedForever || !hasAnyMove() { status = .lost }
+        // 스톡이 영구히 잠겼더라도 탁자에 둘 수 있는 수가 남아 있으면 계속 둘 수 있게 한다.
+        // 패배는 실제로 아무 수도 없을 때만 확정해, 되살릴 수 있는 판을 뺏지 않는다.
+        if !hasAnyMove() { status = .lost }
     }
 }
