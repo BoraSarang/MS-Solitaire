@@ -174,7 +174,7 @@
 "help.tripeaks.title" = "TriPeaks";
 "help.tripeaks.body" = "Clear a card one rank above or below the waste. King and Ace connect. You get one pass through the stock, and longer streaks score more.";
 "help.golf.title" = "Golf";
-"help.golf.body" = "Seven columns of five cards are all face up. Move the bottom card of any column onto the waste when it is one rank above or below the waste card. Suits do not matter and King and Ace do not connect. Nothing can be played onto a King. You get one pass through the stock. The round ends when the stock is empty and no column can be cleared.";
+"help.golf.body" = "Seven columns of five cards are all face up. Move the bottom card of any column onto the waste when it is one rank above or below the waste card. Suits do not matter. A Queen can go on a King and a Two on an Ace, but King and Ace do not connect. You get one pass through the stock. The round ends when the stock is empty and no column can be cleared.";
 "help.yukon.title" = "Yukon";
 "help.yukon.body" = "Move any face-up card and the cards on top of it onto a card one rank higher of the opposite color. Any card can go into an empty column. There is no stock: the four foundations build from Ace to King.";
 "help.daily.title" = "Daily Challenges & Star Club";

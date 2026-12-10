@@ -789,6 +789,7 @@ enum SelfTest {
         expect(tier(.freeCell) == 1, "프리셀 보통")
         expect(tier(.pyramid) == 1, "피라미드 보통")
         expect(tier(.triPeaks) == 0, "트라이픽스 쉬움")
+        expect(tier(.golf) == 2, "골프 어려움")
         expect(tier(.spider, suits: 1) == 1 && tier(.spider, suits: 2) == 2
                && tier(.spider, suits: 4) == 3, "스파이더 무늬별 난이도")
 
@@ -974,6 +975,17 @@ enum SelfTest {
         expect(controller.game.pile(stock).count == before - 10, "스파이더 스톡 10장 배분")
         controller.undo()
         expect(controller.game.pile(stock).count == before, "스파이더 스톡 되돌리기")
+
+        // 스톡이 잠겨도 탁자 이동이 남아 있으면 패배가 아니다(MS Solitaire Collection 동작).
+        clear(controller.game)
+        put(controller.game, .tableau, 0, [card(.king, .hearts)])
+        put(controller.game, .tableau, 1, [card(.queen, .hearts)])
+        put(controller.game, .stock, 0, [card(.two, .clubs, up: false)])
+        controller.game.refreshStatus()
+        expect(controller.game.status == .playing,
+               "스파이더: 스톡 잠김+탁자 이동 있음 → 패배 아님")
+        expect(controller.game.hint()?.action == .move,
+               "스파이더: 이동이 남아 있으면 힌트 제공")
     }
 
     private static func checkPyramid() {

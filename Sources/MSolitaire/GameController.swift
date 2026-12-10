@@ -305,6 +305,8 @@ final class GameController: ObservableObject {
     private(set) var hasStartedClock = false
 
     private var undoStack: [GameSnapshot] = []
+    /// 패배 직전 국면. 결과 패널에서 되살릴 때 등반 실행 취소 예산과 무관하게 쓴다.
+    private var lossRecovery: GameSnapshot?
     private var timer: Timer?
     private var outcomeRecorded = false
     /// 패배는 결과 패널을 닫거나 새 판을 시작할 때 확정한다. 그 전에는 실행 취소로 되돌릴 수 있다.
@@ -586,6 +588,7 @@ final class GameController: ObservableObject {
         hint = nil
         message = nil
         undoStack.removeAll()
+        lossRecovery = nil
         hasStartedClock = false
         outcomeRecorded = false
         pendingLoss = false
@@ -1993,18 +1996,29 @@ final class GameController: ObservableObject {
 
     func undo() {
         let wasLost = game.status == .lost
-        guard game.status == .playing || (wasLost && pendingLoss) else { return }
+        guard game.status == .playing || wasLost else { return }
+        if wasLost, !pendingLoss { return }
         if activeDailyTwist?.blocksUndo == true {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.twist.noUndo"))
             return
         }
-        if isClimbing, climbState.run?.stageUndo == 0 {
+        // 패배를 되살릴 때는 등반 실행 취소 예산을 쓰지 않는다.
+        if !wasLost, isClimbing, climbState.run?.stageUndo == 0 {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.climb.noundo"))
             return
         }
-        guard let snapshot = undoStack.popLast() else {
+
+        let snapshot: GameSnapshot?
+        if wasLost, let recovery = lossRecovery {
+            snapshot = recovery
+            lossRecovery = nil
+            _ = undoStack.popLast()
+        } else {
+            snapshot = undoStack.popLast()
+        }
+        guard let snapshot else {
             SoundPlayer.shared.play(.invalid)
             showMessage(L("msg.undo.empty"))
             return
@@ -2022,19 +2036,22 @@ final class GameController: ObservableObject {
             startTimer()
         }
         usedUndoThisGame = true
-        if isClimbing { spendClimbUndo() }
+        if isClimbing, !wasLost { spendClimbUndo() }
         SoundPlayer.shared.play(.undo)
         save()
         bump()
     }
 
     var canUndo: Bool {
-        guard !undoStack.isEmpty, !(activeDailyTwist?.blocksUndo ?? false) else {
-            return false
+        if activeDailyTwist?.blocksUndo == true { return false }
+        if game.status == .lost {
+            // 패배 패널을 닫기 전에는 등반 예산과 무관하게 한 번 되살릴 수 있다.
+            return pendingLoss && (lossRecovery != nil || !undoStack.isEmpty)
         }
+        guard !undoStack.isEmpty else { return false }
         if isClimbing, climbState.run?.stageUndo == 0 { return false }
         if let run = climbState.run, run.active, !isClimbing { return false }
-        return game.status == .playing || (game.status == .lost && pendingLoss)
+        return game.status == .playing
     }
 
     // MARK: 마무리 판정
@@ -2320,6 +2337,7 @@ final class GameController: ObservableObject {
             if !outcomeRecorded {
                 outcomeRecorded = true
                 pendingLoss = true
+                lossRecovery = undoStack.last
                 lastChallengeSummary = evaluateChallenge()
                 showLost = true
                 SoundPlayer.shared.play(.lose)
@@ -2530,6 +2548,7 @@ final class GameController: ObservableObject {
     private func commitPendingLoss() {
         guard pendingLoss else { return }
         pendingLoss = false
+        lossRecovery = nil
         showLost = false
         let active = activeChallenge
         let before = unlockedIDs()
